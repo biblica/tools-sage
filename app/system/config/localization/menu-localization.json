@@ -3786,6 +3786,14 @@
       "fr": "Vérificateur de cohérence des expressions (PCC)",
       "ru": "Проверка согласованности фраз (PCC)",
       "pt-BR": "Verificador de consistência de expressões (PCC)"
+    },
+    "menu.run.stopped.choose": {
+      "en-US": "The Run stopped: choose how to continue",
+      "en-GB": "The Run stopped: choose how to continue",
+      "id": "Run berhenti: pilih cara melanjutkan",
+      "fr": "Le Run s'est arrêté : choisissez comment continuer",
+      "ru": "Run остановлен: выберите, как продолжить",
+      "pt-BR": "O Run parou: escolha como continuar"
     }
   }
 }

@@ -364,3 +364,106 @@ def apply_unit_failure(
     if action == NOT_ASSESSED:
         write_not_assessed_result(Path(manifest_path), record)
     return action, attempts
+
+
+# ---------- Operator decisions at a Run stop (TODO-20261203-001 step 4) ----------
+
+TERMINATION_FILE = "RUN-TERMINATED.json"
+TERMINATED_STATUS = "TERMINATED"
+
+
+def _termination_path(run_root: Path) -> Path:
+    """Return the Run's termination marker."""
+    return run_root / "diagnostics" / TERMINATION_FILE
+
+
+def termination_record(run_root: Path) -> dict[str, Any] | None:
+    """Return the Run's termination decision, or None while the Run may still continue."""
+    path = _termination_path(run_root)
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"code": "UNKNOWN", "message": "The termination record could not be read.", "decided_by": "UNKNOWN"}
+    return dict(value) if isinstance(value, dict) else None
+
+
+def mark_terminated(
+    run_root: Path,
+    *,
+    tool: str,
+    code: str,
+    message: str,
+    decided_by: str,
+    run_id: str | None = None,
+    job_id: str | None = None,
+) -> dict[str, Any]:
+    """Record that this Run ends here: no further unit is run, the remaining units are reported NOT_ASSESSED.
+
+    ``decided_by`` is ``OPERATOR`` (the Operator chose Terminate Run) or ``NO_OPERATOR`` (nobody was
+    present to answer, so SAGE terminated rather than Proceed on the Operator's behalf).
+    """
+    existing = termination_record(run_root)
+    if existing is not None:
+        return existing
+    value = {
+        "schema_version": "1.0",
+        "code": str(code or "SAGE_ERROR").strip().upper(),
+        "message": _scrub(str(message)),
+        "decided_by": decided_by,
+        "terminated_utc": utc_now(),
+    }
+    if decided_by == "NO_OPERATOR":
+        value["open_question"] = f'Proceed with "{value["code"]}" or Terminate Run'
+    atomic_write_json(_termination_path(run_root), value)
+    record_exception(
+        run_root,
+        ExceptionRecord(
+            tool=tool,
+            code=value["code"],
+            message=(
+                f"Run terminated at this issue ({'Operator decision' if decided_by == 'OPERATOR' else 'no Operator present to answer'}): "
+                f"{value['message']}"
+            ),
+            effect="STOP",
+            run_id=run_id,
+            job_id=job_id,
+            severity="ERROR",
+        ),
+    )
+    return value
+
+
+def seal_unit_not_assessed(
+    run_root: Path,
+    manifest_path: Path,
+    *,
+    tool: str,
+    code: str,
+    message: str,
+    run_id: str | None = None,
+    job_id: str | None = None,
+    work_unit: str | None = None,
+    stage: str | None = None,
+) -> dict[str, Any]:
+    """Report one unit NOT_ASSESSED for a stated cause without running it (Terminate, or Proceed P2)."""
+    from .references import atomic_reference_labels
+
+    manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
+    record = ExceptionRecord(
+        tool=tool,
+        code=str(code or "SAGE_ERROR").strip().upper(),
+        message=message,
+        effect=NOT_ASSESSED,
+        run_id=run_id,
+        job_id=job_id,
+        task_id=str(manifest.get("task_id") or "") or None,
+        work_unit=work_unit,
+        stage=stage,
+        coordinates=tuple(atomic_reference_labels(str(value) for value in manifest.get("expected_references") or [])),
+        attempts=failed_attempts(run_root, str(manifest.get("task_id") or "")),
+    )
+    row = record_exception(run_root, record)
+    write_not_assessed_result(Path(manifest_path), record)
+    return row

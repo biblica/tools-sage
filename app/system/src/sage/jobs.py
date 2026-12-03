@@ -57,7 +57,9 @@ RUN_SCHEMA_VERSION = "1.0"
 RUN_COMPLETED_STATUSES = frozenset(
     {"COMPLETE", "COMPLETE_WITH_STRUCTURE_PROBLEMS", "COMPLETE_WITH_EXCEPTIONS"}
 )
-RUN_CLOSED_STATUSES = RUN_COMPLETED_STATUSES | {"ARCHIVED", "ABANDONED"}
+# TERMINATED: the Operator (or, with no Operator present, SAGE) ended the Run at a stop; finished work
+# is kept and a partial report is published (TODO-20261203-001).
+RUN_CLOSED_STATUSES = RUN_COMPLETED_STATUSES | {"ARCHIVED", "ABANDONED", "TERMINATED"}
 _JOB_ID_RE = re.compile(
     r"^(?:(?:BIC|SAW|PCC)_[A-Za-z0-9][A-Za-z0-9._-]{1,190}"
     r"|(?:RTC|STC|NCA)-[A-Za-z0-9][A-Za-z0-9._-]{0,130}_[0-9]{8})$"
@@ -2335,7 +2337,7 @@ class JobStore:
         if not explicit_result:
             if status in RUN_COMPLETED_STATUSES:
                 raw["result"] = "DONE"
-            elif status == "ABANDONED":
+            elif status in {"ABANDONED", "TERMINATED"}:
                 raw["result"] = "CANCELLED"
             elif status == "FAILED":
                 raw["result"] = "FAILED"

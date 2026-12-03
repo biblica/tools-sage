@@ -266,20 +266,20 @@ def test_aggregation_of_a_fully_assessed_plan_is_unchanged(make_workspace) -> No
     assert "Exceptions — not assessed" not in Path(result["report_path"]).read_text(encoding="utf-8")
 
 
-def _center(root: Path) -> SageControlCenter:
-    """Build a deterministic control center for plan-runner tests."""
+def _center(root: Path, answers: tuple[str, ...] = ()) -> SageControlCenter:
+    """Build a deterministic control center for plan-runner tests; ``answers`` script the Operator."""
     import io
 
     return SageControlCenter(
         sage_root=root,
         settings_path=root / "ecosystem.yml",
-        io=MenuIO(input_func=ScriptedInput([]), output=io.StringIO()),
+        io=MenuIO(input_func=ScriptedInput(list(answers)), output=io.StringIO()),
         skip_setup=True,
         dry_run_provider=True,
     )
 
 
-def _runner(make_workspace, monkeypatch, *, code: str, disposition: str):
+def _runner(make_workspace, monkeypatch, *, code: str, disposition: str, answers: tuple[str, ...] = ()):
     """Wire a plan runner whose only unit always fails with the given event; return its pieces."""
     root = make_workspace(configured=True, qualification_status="VALIDATED")
     store = JobStore(root, root / "ecosystem.yml")
@@ -293,7 +293,7 @@ def _runner(make_workspace, monkeypatch, *, code: str, disposition: str):
         json.dumps({"task_id": "T-UNIT-1", "scope": "MAT 1:1", "expected_references": ["MAT 1:1"]}) + "\n",
         encoding="utf-8",
     )
-    center = _center(root)
+    center = _center(root, answers)
     attempts: list[int] = []
 
     def controller(_job, _arguments):
@@ -345,9 +345,9 @@ def test_runner_retries_then_reports_not_assessed_and_continues(make_workspace, 
 
 
 def test_runner_stops_without_sealing_on_an_integrity_code(make_workspace, monkeypatch) -> None:
-    """An integrity guard stops the Run at the first failure: no retry, no NOT_ASSESSED result."""
+    """An integrity guard stops at the first failure; kept open, nothing is retried or sealed."""
     center, job, run, manifest, attempts = _runner(
-        make_workspace, monkeypatch, code="NCA_REFERENCE_PACKAGE_STALE", disposition="STALE"
+        make_workspace, monkeypatch, code="NCA_REFERENCE_PACKAGE_STALE", disposition="STALE", answers=("2",)
     )
     center._continue_saw_plan(job, run)
 
@@ -611,7 +611,7 @@ def test_consolidation_keeps_a_coordinate_reviewed_by_any_input(tmp_path: Path) 
     assert [row["code"] for row in merged["exceptions"]] == ["Y"]
 
 
-def _bic_chain(make_workspace, monkeypatch, behavior: dict[str, str]):
+def _bic_chain(make_workspace, monkeypatch, behavior: dict[str, str], answers: tuple[str, ...] = ()):
     """Drive the real BIC chain with fake task creation and execution; return its pieces.
 
     ``behavior`` maps each operation to "OK", or to the reason code with which every attempt fails.
@@ -620,7 +620,7 @@ def _bic_chain(make_workspace, monkeypatch, behavior: dict[str, str]):
     store = JobStore(root, root / "ecosystem.yml")
     job = next(item for item in store.bootstrap_default_jobs() if item.tool == "bic")
     run = store.create_run(job, operation="bic", scope="MAT 1")
-    center = _center(root)
+    center = _center(root, answers)
     attempts: list[str] = []
     committed = {"inspect": "COMMITTED", "rewrite": "STAGED_VALIDATED", "self_check": "COMMITTED"}
 
@@ -741,9 +741,12 @@ def test_bic_chain_seals_a_stage_that_keeps_failing_and_finishes(make_workspace,
 
 
 def test_bic_chain_stops_on_an_integrity_guard(make_workspace, monkeypatch) -> None:
-    """A stale-input guard stops the chain at once and leaves the Run open and resumable."""
+    """A stale-input guard stops the chain at once; kept open, the Run stays resumable."""
     center, job, run, attempts = _bic_chain(
-        make_workspace, monkeypatch, {"inspect": "OK", "rewrite": "BIC_EVIDENCE_COHORT_STALE", "self_check": "OK"}
+        make_workspace,
+        monkeypatch,
+        {"inspect": "OK", "rewrite": "BIC_EVIDENCE_COHORT_STALE", "self_check": "OK"},
+        answers=("2",),
     )
     stopped = center._continue_bic(job, run)
 
@@ -1295,3 +1298,110 @@ def test_incomplete_provider_output_is_recorded_as_rejected_output(make_workspac
     assert event["disposition"] == "TASK_OUTPUT_REJECTED"
     assert any((manifest.parent / "attempts").iterdir())
     assert not (manifest.parent / "output" / "partial.json").exists()
+
+
+def test_no_operator_at_a_stop_terminates_with_a_partial_report(make_workspace, monkeypatch) -> None:
+    """With nobody to answer, SAGE terminates (never Proceeds): the unit is NOT_ASSESSED, the Run TERMINATED."""
+    from sage.exception_reports import termination_record
+
+    center, job, run, manifest, attempts = _runner(
+        make_workspace, monkeypatch, code="NCA_REFERENCE_PACKAGE_STALE", disposition="STALE"
+    )
+    finished = center._continue_saw_plan(job, run)
+
+    assert len(attempts) == 1
+    assert finished.status == "TERMINATED"
+    record = termination_record(run.root)
+    assert record["decided_by"] == "NO_OPERATOR" and record["code"] == "NCA_REFERENCE_PACKAGE_STALE"
+    assert "NCA_REFERENCE_PACKAGE_STALE" in record["open_question"]
+    submission = json.loads((manifest.parent / "validation" / "submission.json").read_text(encoding="utf-8"))
+    assert submission["status"] == NOT_ASSESSED
+    rows = exceptions_for_run(run.root)
+    assert [row["effect"] for row in rows] == ["STOP", NOT_ASSESSED]
+    assert rows[1]["code"] == "RUN_TERMINATED"
+    assert "terminated at NCA_REFERENCE_PACKAGE_STALE" in center.io.output.getvalue()
+
+
+def test_operator_proceed_reports_the_unit_and_continues(make_workspace, monkeypatch) -> None:
+    """Proceed (family P2) reports this unit NOT_ASSESSED under its own code and the Run completes."""
+    center, job, run, manifest, attempts = _runner(
+        make_workspace, monkeypatch, code="TASK_SUBMISSION_TAMPERED", disposition="ERROR", answers=("1",)
+    )
+    finished = center._continue_saw_plan(job, run)
+
+    assert len(attempts) == 1
+    assert finished.status == "COMPLETE_WITH_EXCEPTIONS"
+    rows = exceptions_for_run(run.root)
+    assert [(row["code"], row["effect"]) for row in rows] == [("TASK_SUBMISSION_TAMPERED", NOT_ASSESSED)]
+    assert "Proceed" in rows[0]["message"]
+
+
+def test_no_safe_proceed_offers_only_terminate_or_keep_open(make_workspace, monkeypatch) -> None:
+    """A P7 code (path escape) never offers Proceed; choosing 1 terminates the Run."""
+    center, job, run, manifest, attempts = _runner(
+        make_workspace, monkeypatch, code="EXTERNAL_PATH_ESCAPE", disposition="BLOCKED", answers=("1",)
+    )
+    finished = center._continue_saw_plan(job, run)
+
+    output = center.io.output.getvalue()
+    assert "Proceed with" not in output
+    assert finished.status == "TERMINATED"
+
+
+def test_operator_terminates_a_bic_chain_without_touching_target(make_workspace, monkeypatch) -> None:
+    """Terminate at a REWRITE stop reports REWRITE NOT_ASSESSED, runs nothing more, and closes TERMINATED."""
+    center, job, run, attempts = _bic_chain(
+        make_workspace,
+        monkeypatch,
+        {"inspect": "OK", "rewrite": "BIC_EVIDENCE_COHORT_STALE", "self_check": "OK"},
+        answers=("1",),
+    )
+    finished = center._continue_bic(job, run)
+
+    assert attempts == ["inspect", "rewrite"]
+    assert finished.status == "TERMINATED"
+    assert [row["code"] for row in exceptions_for_run(run.root)] == ["BIC_EVIDENCE_COHORT_STALE", "RUN_TERMINATED"]
+
+
+def test_an_external_stop_never_asks_and_keeps_the_run_open(make_workspace, monkeypatch) -> None:
+    """A provider outage (class b) is reported; no prompt, no termination, nothing sealed."""
+    from sage.exception_reports import termination_record
+
+    center, job, run, manifest, attempts = _runner(
+        make_workspace, monkeypatch, code="LLM_PROVIDER_RATE_LIMITED", disposition="TASK_PAUSED"
+    )
+    center._continue_saw_plan(job, run)
+
+    assert termination_record(run.root) is None
+    assert "choose how to continue" not in center.io.output.getvalue()
+    assert not (manifest.parent / "validation" / "submission.json").exists()
+
+
+def test_terminate_at_a_run_boundary_closes_the_run(make_workspace, monkeypatch) -> None:
+    """A stop before any unit exists (task creation) offers Terminate; the Run closes TERMINATED, not stuck."""
+    from sage.errors import ValidationError as _ValidationError
+    from sage.exception_reports import termination_record
+
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "saw")
+    run = store.create_run(job, operation="rtc", scope="MAT 1")
+    center = _center(root, ("1",))
+    calls: list[int] = []
+
+    def failing_create(*_args, **_kwargs):
+        """Fail task creation the same way every time."""
+        calls.append(1)
+        raise _ValidationError("Unsupported planner", code="RTC_PLANNER_VERSION_UNSUPPORTED")
+
+    monkeypatch.setattr(center, "ensure_initialized", lambda _job: None)
+    monkeypatch.setattr(center, "_preflight_saw_route", lambda _run: None)
+    monkeypatch.setattr(center, "_create_task", failing_create)
+    center.continue_run(job, run)
+
+    closed = store.load_run(job, run.run_id)
+    assert closed.status == "TERMINATED"
+    assert closed.result == "CANCELLED"
+    assert termination_record(run.root)["decided_by"] == "OPERATOR"
+    assert len(calls) == 2  # the drive to the partial report tried once more, then closed
+    assert store.active_run(job) is None

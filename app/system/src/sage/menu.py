@@ -47,7 +47,12 @@ from .exception_reports import (
     unit_failure_action,
     write_not_assessed_result,
     write_run_exception_report,
+    mark_terminated,
+    seal_unit_not_assessed,
+    termination_record,
+    TERMINATED_STATUS,
 )
+from .stop_catalog import stop_entry
 from .references import atomic_reference_labels
 from .task_retry import archive_rejected_task_output
 from .hashing import sha256_file
@@ -3869,6 +3874,11 @@ class SageControlCenter:
 
     def _note_unassessed(self, run: Run) -> None:
         """Tell the Operator once, at completion, that some coordinates were reported as not assessed."""
+        record = termination_record(run.root)
+        if record is not None:
+            self.io.write(
+                f"The Run was terminated at {record.get('code')}; the partial report covers the finished work."
+            )
         count = len(not_assessed_rows(exceptions_for_run(run.root)))
         if count:
             self.io.write(
@@ -3909,8 +3919,9 @@ class SageControlCenter:
             evidence_path=str(event.get("report_path") or "") or None,
         )
         if action == "STOP":
-            self.io.pause()
-            return run, False
+            return self._decide_at_stop(
+                project, run, event, manifest_path=manifest_path, unit_id=unit_id, stage=stage
+            )
         scope = self._saw_task_scope_label(manifest, run)
         if action == "RETRY":
             self.io.write(f"Work unit {scope}: attempt {attempts} failed ({code}); retrying.")
@@ -3920,6 +3931,138 @@ class SageControlCenter:
             "It is reported as NOT_ASSESSED and the Run continues."
         )
         return run, True
+
+    def _stop_choice(self, event: dict[str, Any], *, unit_proceed: bool) -> str:
+        """Ask the Operator what happens at a Run stop: PROCEED, TERMINATE, KEEP_OPEN or NO_OPERATOR.
+
+        Proceed is offered only where it is safe and built: skipping one isolated unit (family P2).
+        A code with no safe Proceed (P7) offers Terminate Run, or keeping the Run open to repair the
+        cause first. With nobody present to answer (input closed) the answer is Terminate, never Proceed.
+        """
+        entry = stop_entry(str(event.get("reason_code") or ""))
+        options: list[tuple[str, str]] = []
+        actions: dict[str, str] = {}
+        if unit_proceed and entry.safe_proceed and entry.proceed == "P2":
+            key = str(len(options) + 1)
+            options.append((key, f'Proceed with "{entry.code}": report this unit NOT_ASSESSED and continue'))
+            actions[key] = "PROCEED"
+        for label, action in (
+            ("Terminate Run: keep finished work, report the rest NOT_ASSESSED, publish a partial report", "TERMINATE"),
+            ("Keep the Run open and return to the menu (repair the cause, then Continue)", "KEEP_OPEN"),
+        ):
+            key = str(len(options) + 1)
+            options.append((key, label))
+            actions[key] = action
+        context = [f"Issue: {entry.code}", f"Cause: {entry.cause}"]
+        if entry.stop_class == "c" and entry.proceed == "P7":
+            context.append("Continuing past this issue could damage project files or results.")
+        try:
+            choice = self.io.choose("The Run stopped: choose how to continue", options, context=context)
+        except OperatorCancelledError:
+            return "NO_OPERATOR"
+        return actions.get(choice, "KEEP_OPEN")
+
+    def _decide_at_stop(
+        self,
+        project: Job,
+        run: Run,
+        event: dict[str, Any],
+        *,
+        manifest_path: Path | None = None,
+        unit_id: str | None = None,
+        stage: str | None = None,
+    ) -> tuple[Run, bool]:
+        """Apply the Run stop policy to one stop; return the Run and whether the driver keeps going.
+
+        External problems (class b) end the step and leave the Run resumable. Every other stop asks the
+        Operator: Proceed (skip this unit), Terminate Run, or keep the Run open. After Terminate the
+        driver keeps going only to report the remaining units NOT_ASSESSED and publish the partial report.
+        """
+        code = str(event.get("reason_code") or "SAGE_ERROR")
+        message = str(event.get("message") or "")
+        entry = stop_entry(code)
+        if entry.is_external:
+            self.io.write(
+                "The model provider is not available. The Run stays open with its finished work; "
+                "choose Continue once the provider is ready."
+            )
+            self.io.pause()
+            return run, False
+        choice = self._stop_choice(event, unit_proceed=manifest_path is not None)
+        if choice == "PROCEED" and manifest_path is not None:
+            seal_unit_not_assessed(
+                run.root,
+                manifest_path,
+                tool=project.tool,
+                code=code,
+                message=f'Operator chose Proceed with "{code}": {message}',
+                run_id=run.run_id,
+                job_id=project.job_id,
+                work_unit=unit_id or None,
+                stage=stage,
+            )
+            self.io.write(f"Unit reported NOT_ASSESSED ({code}); the Run continues.")
+            return run, True
+        if choice in {"TERMINATE", "NO_OPERATOR"}:
+            mark_terminated(
+                run.root,
+                tool=project.tool,
+                code=code,
+                message=message,
+                decided_by="OPERATOR" if choice == "TERMINATE" else "NO_OPERATOR",
+                run_id=run.run_id,
+                job_id=project.job_id,
+            )
+            if choice == "NO_OPERATOR":
+                self.io.write(f'No Operator answered; SAGE terminates the Run. Open question: Proceed with "{code}"?')
+            if manifest_path is not None:
+                self._seal_terminated_unit(project, run, manifest_path, unit_id=unit_id, stage=stage)
+                return run, True
+            return run, False
+        self.io.write("The Run stays open. Repair the cause, then choose Continue; finished work is kept.")
+        self.io.pause()
+        return run, False
+
+    def _seal_terminated_unit(
+        self,
+        project: Job,
+        run: Run,
+        manifest_path: Path,
+        *,
+        unit_id: str | None = None,
+        stage: str | None = None,
+    ) -> None:
+        """Report one unit of a terminated Run NOT_ASSESSED without running it."""
+        record = termination_record(run.root) or {}
+        seal_unit_not_assessed(
+            run.root,
+            manifest_path,
+            tool=project.tool,
+            code="RUN_TERMINATED",
+            message=f"Not run: the Run was terminated at {record.get('code', 'an Operator decision')}.",
+            run_id=run.run_id,
+            job_id=project.job_id,
+            work_unit=unit_id or None,
+            stage=stage,
+        )
+
+    def _close_terminated(self, project: Job, run: Run) -> Run:
+        """Close a terminated Run that cannot publish more than its exception report."""
+        record = termination_record(run.root) or {}
+        run = self.store.update_run(
+            run,
+            status=TERMINATED_STATUS,
+            current_stage=TERMINATED_STATUS,
+            result="CANCELLED",
+            result_reason=str(record.get("code") or "RUN_TERMINATED"),
+        )
+        self.store.set_active_run(project, None)
+        self.io.write(f"Run {run.run_id} terminated at {record.get('code', 'an Operator decision')}. Finished work is kept.")
+        report = write_run_exception_report(run.root, language=self.localizer.language)
+        if report is not None:
+            self.io.write(f"Exception report: {operator_path(self.root, str(report))}")
+        self.io.pause()
+        return run
 
     def _handle_task_submission_failure(
         self,
@@ -4070,7 +4213,21 @@ class SageControlCenter:
             else:
                 self.store.set_active_run(project, run.run_id)
         except SageError as exc:
-            self._record_execution_issue(project, run, exc, pause=True)
+            if termination_record(run.root) is not None:
+                # Already terminated: the drive to the partial report hit another stop; close here.
+                self._record_execution_issue(project, run, exc, pause=False)
+                self._close_terminated(project, run)
+                return
+            event = self._record_execution_issue(project, run, exc, pause=False)
+            self._decide_at_stop(project, run, event)
+            if termination_record(run.root) is None:
+                return
+            if project.tool in {"nca", "pcc"}:
+                # NCA and PCC do not yet report unfinished work unit by unit (step 3 of the stop plan).
+                self._close_terminated(project, run)
+                return
+            # Report the remaining units NOT_ASSESSED and publish the partial report.
+            self.continue_run(project, run)
         except Exception as exc:
             self.store.record_cue(
                 "RUN_CONTINUATION_FAILED",
@@ -4133,6 +4290,9 @@ class SageControlCenter:
         self, project: Job, run: Run, path: Path, *, stage: str, unit: str = ""
     ) -> tuple[Run, bool]:
         """Run one BIC task under the shared retry policy; return whether the chain may keep going."""
+        if termination_record(run.root) is not None:
+            self._seal_terminated_unit(project, run, path, unit_id=f"{stage} {unit}".strip(), stage=stage)
+            return run, True
         self._last_execution_event = None
         self._auto_retry_units = True
         try:
@@ -4156,7 +4316,8 @@ class SageControlCenter:
 
     def _finish_bic_run(self, project: Job, run: Run, message: str) -> Run:
         """Close one BIC Run and point the Operator at any exceptions reported along the way."""
-        run = self.store.update_run(run, status="COMPLETE", current_stage="COMPLETE")
+        status = TERMINATED_STATUS if termination_record(run.root) is not None else "COMPLETE"
+        run = self.store.update_run(run, status=status, current_stage=status)
         self.io.write(message)
         self._note_unassessed(run)
         report = write_run_exception_report(run.root, language=self.localizer.language)
@@ -4532,6 +4693,8 @@ class SageControlCenter:
 
     def _saw_completion_status(self, run: Run, *payloads: Any) -> str:
         """Close completed RTC/STC work while retaining report-only deficiencies."""
+        if termination_record(run.root) is not None:
+            return TERMINATED_STATUS
         if any(row.get("effect") == NOT_ASSESSED for row in exceptions_for_run(run.root)):
             # Units reported NOT_ASSESSED must not close as a plain COMPLETE Run.
             return "COMPLETE_WITH_EXCEPTIONS"
@@ -4667,6 +4830,13 @@ class SageControlCenter:
                 path = self._manifest_path(str(next_unit["manifest_path"]))
                 if str(path) not in run.task_manifests:
                     run = self._append_task(run, str(path))
+                if termination_record(run.root) is not None:
+                    self._seal_terminated_unit(
+                        project, run, path,
+                        unit_id=str(next_unit.get("unit_id") or ""),
+                        stage=str(result.get("composite_stage") or "WORK_UNIT"),
+                    )
+                    continue
                 completed = int(result.get("completed_units", 0) or 0)
                 total = int(result.get("total_units", 0) or 0) or 1
                 unit_scope = str(next_unit.get("scope") or run.scope)
