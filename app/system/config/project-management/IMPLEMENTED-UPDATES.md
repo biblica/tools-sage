@@ -9,6 +9,26 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-001 — Run-path raises name their own stop code (stop policy step 3, part)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 3 of the plan in `reviews/RUN-STOPS-20261203.md`; RS-13)
+- **Implemented:** about 300 raises on Run paths that used `VALIDATION_ERROR`, `CONFIGURATION_ERROR` or
+  `MEMORY_GOVERNANCE_ERROR` now name their own code, with 41 new entries in the Run stop catalog (sealed
+  submission, task creation and Project readiness, source text at packet and plan build, plan continuation,
+  aggregation, finalization, consolidation, report publication, the menu Run driver, Job and Run state, BIC
+  SELF-CHECK predecessors and INSPECT memory commits, provider settings and routing files). A deleted sealed
+  input or a damaged task record now goes to the Operator prompt instead of three blind retries; missing or
+  unlisted task outputs are archived and retried as output defects; unrelated failures no longer share one
+  circuit-breaker bucket; the generic catalog entries now carry a generic cause. Model-output validators keep
+  the generic code on purpose (`provider_output_contract` re-codes it). New tests pin the new codes'
+  behavior and keep the recoded Run-path functions free of generic raises.
+- **Verification:** full suite 2612 passed, 2 skipped, 5 failed on the source audit (a long procedure without a maintenance comment, a spelling rule); after the fix those test files pass (73) and the source audit passes.
+- **Not done:** a source problem met at task creation or Continue (outside a unit attempt) still reaches the
+  prompt instead of being reported and skipped; NCA partial report on Terminate; Proceed families other than
+  P2 (step 5); later-Run reuse of finished units.
+
 ### IMP-20261203-012 — Class-c stops to the Operator; verse-level source exclusion (stop policy step 3, part)
 
 - **Version:** `0.02b1`
