@@ -35,7 +35,7 @@ NCA's two extraction contracts and BIC's protected rewrite-detail rules.
 
 | Module | Report | Review state | Open | Done | Retracted |
 |---|---|---|---|---|---|
-| Providers (Claude Code, Codex) | [PROVIDERS](PROVIDERS.md) | Reviewed 2026-12-02, with live probes; SQS bridge probed 2026-12-03; all open findings accepted 2026-12-03 | 0 | 1 | 0 |
+| Providers (Claude Code, Codex) | [PROVIDERS](PROVIDERS.md) | Reviewed 2026-12-02, with live probes; SQS bridge probed 2026-12-03; all open findings accepted 2026-12-03; PRV-6 done | 0 | 2 | 0 |
 | Shared governed prompt and ACT sheets | [GOVERNED-PROMPT-AND-ACT](GOVERNED-PROMPT-AND-ACT.md) | Reviewed 2026-12-02; every ACT brief rendered by `act_render.py`; GP-1 to GP-3 accepted 2026-12-03 | 0 | 1 | 0 |
 | RTC (incl. parked Targeted Check and OL Review helpers) | [RTC](RTC.md) | Skill text and model capsule checked 2026-12-02; brief rendered by `act_render.py`; Skills rewritten 2026-12-03; RTC-2 done 2026-12-03; brief quality not yet reviewed | 0 | 3 | 0 |
 | STC | [STC](STC.md) | Reviewed 2026-12-02; brief moved to `act_render.py`; Skill rewritten 2026-12-03 | 0 | 3 | 1 |
@@ -44,7 +44,7 @@ NCA's two extraction contracts and BIC's protected rewrite-detail rules.
 | Model qualification (evaluation ACT sheets) | [QUALIFICATION](QUALIFICATION.md) | Reviewed 2026-12-02; QUAL-1/2 accepted 2026-12-03 (suite rebuild) | 0 | 0 | 0 |
 | Master prompts (outside the repo) | `private/reviews/2026-12-02-MASTER-PROMPTS.md` | Reviewed 2026-12-02; PO decision 2026-12-03: retired for full-Bible comparison | 7 (only if a one-book version is kept) | 0 | 0 |
 | PCC | [PCC](PCC.md) | Reviewed 2026-12-03; no model-facing prompt exists yet; PCC-1 accepted | 0 | 0 | 0 |
-| SQS (packs and provider bridge) | [SQS](SQS.md) | Reviewed 2026-12-03, with live calls; SQS-1, -2, -5 fixed; SQS-3 accepted 2026-12-03 | 0 | 3 | 0 |
+| SQS (packs and provider bridge) | [SQS](SQS.md) | Reviewed 2026-12-03, with live calls; SQS-1, -2, -5 fixed; SQS-3 done 2026-12-03 | 0 | 4 | 0 |
 
 Open PO items and the plan for each: [PLAN-20261203-OPEN-ITEMS](PLAN-20261203-OPEN-ITEMS.md).
 

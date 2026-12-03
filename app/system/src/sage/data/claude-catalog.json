@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "provider": "claude",
-  "reviewed": "2026-10-22",
-  "source": "Anthropic model documentation (Claude API skill model table, cached 2026-10-06); effort levels as accepted by claude --effort",
+  "reviewed": "2026-12-03",
+  "source": "Anthropic model documentation (Claude API skill model table, cached 2026-11-03); effort levels as accepted by claude --effort",
   "note": "The Claude Code CLI has no live model catalog. Each entry is reviewed by hand; a model absent here is not routable. Reasoning efforts are listed in provider progression order. No entry is classified Instant or administrative-only here; that is model-policy.yml's decision.",
   "models": [
     {
@@ -30,8 +30,8 @@
       "input_modalities": ["text", "image"]
     },
     {
-      "id": "claude-fable-5-1",
-      "display_name": "Claude Fable 5.1",
+      "id": "claude-fable-5-2",
+      "display_name": "Claude Fable 5.2",
       "supported_reasoning_efforts": ["low", "medium", "high", "xhigh", "max"],
       "default_reasoning_effort": null,
       "is_default": false,

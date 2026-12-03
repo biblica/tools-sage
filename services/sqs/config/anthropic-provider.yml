@@ -56,7 +56,7 @@ models:
   output_usd_per_mtok: 20.0
   pack_token_scale: 1.61
   status: CANDIDATE
-- model_id: claude-fable-5-1
+- model_id: claude-fable-5-2
   provider_position: frontier
   capability_rank: 4
   cost_rank: 4
@@ -66,8 +66,8 @@ models:
   - high
   - xhigh
   - max
-  input_usd_per_mtok: 10.0
-  output_usd_per_mtok: 50.0
+  input_usd_per_mtok: 8.0
+  output_usd_per_mtok: 40.0
   pack_token_scale: 1.61
   status: CANDIDATE
 notes:
@@ -76,5 +76,5 @@ notes:
 - SAGE reaches these models through the claude_workspace channel (the Claude Code CLI with each
   Operator's own subscription); dollar costs are list prices and only rank candidates there.
 - pack_token_scale is the median Claude/o200k token ratio on Scripture measured 2026-10-22 for
-  claude-opus-5-5 and claude-sonnet-5-5 (identical); for claude-haiku-5-5 and claude-fable-5-1 it is
+  claude-opus-5-5 and claude-sonnet-5-5 (identical); for claude-haiku-5-5 and claude-fable-5-2 it is
   assumed, not measured.

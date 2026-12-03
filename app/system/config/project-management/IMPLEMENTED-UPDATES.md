@@ -9,6 +9,21 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-008 — Claude Fable 5.2 replaces Fable 5.1 in SAGE's and SQS's Claude catalogs (review findings PRV-6, SQS-3)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-009`
+- **Implemented:** `src/sage/data/claude-catalog.json` (reviewed 2026-12-03, source the Claude API model table
+  cached 2026-11-03), `config/model-policy.yml`, and `services/sqs/config/` and `seed/anthropic-provider.yml`
+  list `claude-fable-5-2` instead of `claude-fable-5-1`: same 1M context and efforts `low` to `max`; SQS list
+  price $8 / $40 per MTok (was $10 / $50). Fable 5.1 is still served but no longer offered: Claude is
+  build-disabled, so no Job routes to it.
+- **Verification:** SAGE tests that mention Claude, the model policy or catalogs: 473 passed; SQS suite: 147 passed.
+- **Not done:** the SQS server's ADMIN approval of the new candidate model is an operational step on the
+  server (a model must be ADMIN-approved before SQS evaluates it); the Fable `pack_token_scale` stays assumed,
+  not measured.
+
 ### IMP-20261203-007 — Named groups ("the Three", "the Thirty") count at their number (review finding NCA-4)
 
 - **Version:** `0.02b1`
