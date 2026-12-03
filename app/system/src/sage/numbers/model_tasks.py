@@ -20,6 +20,7 @@ from typing import Any, Callable, Generic, Mapping, TypeVar
 
 from sage.build_policy import GOVERNED_CLI_PROVIDER_IDS
 from sage.errors import ValidationError
+from sage.execution_events import PROVIDER_UNAVAILABLE_CODES
 from sage.executors import Executor, ProviderRequest
 from sage.llm_settings import load_llm_settings
 from sage.llm_tasks import _resolve_task_route, _validate_provider_response_route
@@ -371,6 +372,10 @@ class NcaModelTasks:
                     "LLM_RESPONSE_ROUTE_MISMATCH", "NCA_MODEL_ROUTE_CHANGED", "PROVIDER_ROUTE_UNAVAILABLE"
                 }:
                     raise
+                if isinstance(exc, ValidationError) and exc.code in PROVIDER_UNAVAILABLE_CODES:
+                    # RS-4: sign-in loss or an outage is external; splitting the batch would
+                    # only turn good verses NOT_ASSESSED. The Run stops and stays resumable.
+                    raise
                 if getattr(exc, "code", None) in _RATE_LIMIT_CODES:
                     raise _model_error(f"NCA {phase.lower()} provider is rate-limited: {exc}",
                                        "NCA_MODEL_RATE_LIMITED") from exc
@@ -500,9 +505,9 @@ def extract_batch_with_retries(
                 result = call(current)
             except ValidationError as exc:
                 if exc.code == "NCA_MODEL_RATE_LIMITED":
-                    # Still rate-limited after backoff: leave the whole batch pending, unsplit.
-                    pending.update({value.input_id: "NCA_MODEL_RATE_LIMITED" for value in current.inputs})
-                    return
+                    # Still rate-limited after backoff: an external condition (PO 2026-12-03 Q4).
+                    # Stop the Run, resumable from its checkpoints; never seal the batch NOT_ASSESSED.
+                    raise
                 if exc.code not in retryable:
                     raise
                 reasons = {value.input_id: str(exc.code) for value in current.inputs}

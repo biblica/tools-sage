@@ -219,7 +219,7 @@ def test_missing_structured_output_fails_the_attempt(monkeypatch):
     stdout = _result(structured_output=None, terminal_reason="max_turns")
     with pytest.raises(ValidationError) as caught:
         _execute(monkeypatch, stdout)
-    assert caught.value.code == "LLM_PROVIDER_EXECUTION_FAILED"
+    assert caught.value.code == "LLM_PROVIDER_STRUCTURED_OUTPUT_MISSING"
     assert "max_turns" in str(caught.value)
 
 

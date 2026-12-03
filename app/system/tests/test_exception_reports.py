@@ -1243,3 +1243,28 @@ def test_a_run_driven_by_one_session_is_locked_for_another(make_workspace) -> No
     with WorkspaceLock(path, "first", break_stale=True):
         with pytest.raises(LockError):
             WorkspaceLock(path, "second", break_stale=True).acquire()
+
+
+@pytest.mark.parametrize(
+    "code",
+    ["CODEX_RATE_LIMITED", "LLM_PROVIDER_RATE_LIMITED", "LLM_PROVIDER_UNREACHABLE", "NCA_MODEL_RATE_LIMITED"],
+)
+def test_rate_limits_and_outages_stop_instead_of_sealing_not_assessed(code: str) -> None:
+    """RS-3: an external provider condition pauses the Run; it never retries a unit into NOT_ASSESSED."""
+    from sage.errors import ValidationError
+    from sage.execution_events import classify_exception
+
+    disposition, _boundary, _retry = classify_exception(ValidationError("limit", code=code))
+    assert disposition == "TASK_PAUSED"
+    assert unit_failure_action(code, disposition, 1) == "STOP"
+
+
+def test_missing_structured_output_is_an_output_defect_not_an_outage() -> None:
+    """RS-12: Claude ending without structured output is rejected output, retried like any other."""
+    from sage.errors import ValidationError
+    from sage.execution_events import classify_exception
+
+    code = "LLM_PROVIDER_STRUCTURED_OUTPUT_MISSING"
+    disposition, _boundary, _retry = classify_exception(ValidationError("no output", code=code))
+    assert disposition == "TASK_OUTPUT_REJECTED"
+    assert unit_failure_action(code, disposition, 1) == "RETRY"

@@ -603,7 +603,8 @@ class ClaudeCLIExecutor:
             raise ValidationError(
                 "Claude execution ended without structured output "
                 f"(terminal_reason={document.get('terminal_reason')}, stop_reason={document.get('stop_reason')})",
-                code="LLM_PROVIDER_EXECUTION_FAILED",
+                # RS-12: a model-output defect, not a provider outage.
+                code="LLM_PROVIDER_STRUCTURED_OUTPUT_MISSING",
             )
         usage = document.get("usage") if isinstance(document.get("usage"), dict) else {}
         return ProviderResponse(

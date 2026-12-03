@@ -67,7 +67,23 @@ _PROVIDER_PAUSE_CODES = {
     "CODEX_APP_SERVER_UNAVAILABLE",
     "LLM_PROVIDER_TIMEOUT",
     "LLM_PROVIDER_EXECUTION_FAILED",
+    # RS-3: rate limits and an unreachable provider are external, never a unit fault. The
+    # executors already wait once for a short provider-given retry time; past that the Run stops
+    # (resumable) instead of sealing good work NOT_ASSESSED.
+    "CODEX_RATE_LIMITED",
+    "LLM_PROVIDER_RATE_LIMITED",
+    "LLM_PROVIDER_UNREACHABLE",
+    "NCA_MODEL_RATE_LIMITED",
 }
+# Sign-in, readiness and connection conditions: the provider, not the request, failed.
+PROVIDER_UNAVAILABLE_CODES = frozenset(
+    {
+        *_PROVIDER_INPUT_CODES,
+        "CODEX_EXECUTION_CONNECTION_FAILED",
+        "CODEX_APP_SERVER_UNAVAILABLE",
+        "LLM_PROVIDER_UNREACHABLE",
+    }
+)
 _STALE_CODES = {
     "ACT_INPUT_STALE",
     "BIC_EVIDENCE_COHORT_CHANGED",
@@ -140,6 +156,7 @@ _OUTPUT_CODES = {
     "INSPECT_REFERENCE_OUTSIDE_SCOPE",
     "INSPECT_SCOPE_MISMATCH",
     "LLM_CONDITIONAL_SCOPE_INVALID",
+    "LLM_PROVIDER_STRUCTURED_OUTPUT_MISSING",
     "LLM_FOLLOWUP_CONTEXT_LIMIT_EXCEEDED",
     "LLM_REPORT_LANGUAGE_RETRY_EXHAUSTED",
     "RTC_REVIEW_EVIDENCE_INCOMPLETE",

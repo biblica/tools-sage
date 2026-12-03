@@ -478,7 +478,7 @@ def test_recorded_rational_conversion_failure_checkpoints_sibling_and_terminates
 
 
 def test_rate_limit_backs_off_and_never_splits_the_batch(package_root, monkeypatch):
-    """A provider rate limit is not a batch fault: same batch retried after backoff, then pending."""
+    """A provider rate limit is not a batch fault: same batch retried after backoff, then the Run stops."""
     from sage.errors import ValidationError
     from sage.numbers import model_tasks as module
     from .test_batch_extraction import batch_fixture
@@ -489,8 +489,23 @@ def test_rate_limit_backs_off_and_never_splits_the_batch(package_root, monkeypat
     error = ValidationError('rate limit reached', code='CODEX_RATE_LIMITED')
     transport = RecordedExecutor([error] * (1 + len(module.RATE_LIMIT_BACKOFF_SECONDS)))
     tasks = model_tasks(package_root, transport)
-    result = bounded_extract(tasks, batch)
+    with pytest.raises(ValidationError) as caught:
+        bounded_extract(tasks, batch)
+    # Still limited after backoff: external, so the Run stops (resumable); nothing is sealed NOT_ASSESSED.
+    assert caught.value.code == 'NCA_MODEL_RATE_LIMITED'
     assert waits == list(module.RATE_LIMIT_BACKOFF_SECONDS)
     assert len(transport.requests) == 1 + len(module.RATE_LIMIT_BACKOFF_SECONDS)
     assert all(len(json.loads(r.prompt)['input']['work_units']) == len(batch.inputs) for r in transport.requests)
-    assert result.pending == {value.input_id: 'NCA_MODEL_RATE_LIMITED' for value in batch.inputs}
+
+
+def test_sign_in_loss_stops_without_splitting_the_batch(package_root):
+    """RS-4: a lost sign-in is external; it is raised unchanged, never bisected into NOT_ASSESSED verses."""
+    from sage.errors import ValidationError
+    from .test_batch_extraction import batch_fixture
+    batch = batch_fixture()
+    transport = RecordedExecutor([ValidationError('not signed in', code='CLAUDE_SUBSCRIPTION_AUTH_REQUIRED')])
+    tasks = model_tasks(package_root, transport)
+    with pytest.raises(ValidationError) as caught:
+        bounded_extract(tasks, batch)
+    assert caught.value.code == 'CLAUDE_SUBSCRIPTION_AUTH_REQUIRED'
+    assert len(transport.requests) == 1
