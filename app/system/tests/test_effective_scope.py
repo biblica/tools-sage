@@ -9,10 +9,16 @@ from pathlib import Path
 import subprocess
 import sys
 
+import pytest
 import yaml
 
 from sage.act_tasks import aggregate_act_plan, create_act_task
-from sage.effective_scope import SCOPE_CHAPTER_COMPILE_DEFECT, decide_effective_scope
+from sage.effective_scope import (
+    SCOPE_CHAPTER_COMPILE_DEFECT,
+    SCOPE_VERSE_COMPILE_DEFECT,
+    decide_effective_scope,
+    without_excluded_chapters,
+)
 from sage.jobs import JobStore
 from sage.plan_continuation import continue_analysis_plan, continue_saw_plan
 from sage.references import parse_analysis_scope
@@ -31,7 +37,8 @@ REVIEWED = [f"1CH {chapter}:{verse}" for chapter in (5, 24) for verse in range(1
 
 
 def _book(defect: str) -> str:
-    """Return the 1 Chronicles SFM text with an unclosed ``\\wj`` in a 1CH 6 verse or heading, in the header, or nowhere."""
+    """Return the 1 Chronicles SFM text with an unclosed ``\\wj`` in a 1CH 6 verse or heading, in the header,
+    a duplicated 1CH 6:2 (``duplicate``), or nowhere."""
     header = "\\h 1 Chronicles \\wj open" if defect == "header" else "\\h 1 Chronicles"
     lines = ["\\id 1CH Fixture", header]
     for chapter in CHAPTERS:
@@ -44,6 +51,8 @@ def _book(defect: str) -> str:
             if defect == "chapter" and chapter == 6 and verse == 1:
                 text = f"Chapter {chapter} \\wj verse {verse}."
             lines.append(f"\\v {verse} {text}")
+            if defect == "duplicate" and chapter == 6 and verse == VERSES:
+                lines.append(f"\\v {verse} Chapter {chapter} verse {verse} again.")
     return "\n".join(lines) + "\n"
 
 
@@ -95,6 +104,11 @@ def _plan(package_root: Path, runtime_settings: Path, tool: str, operation: str,
 def _manifest(path: str | Path) -> dict:
     """Read one JSON plan, manifest, or aggregate."""
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _with(references: list[str], extra: str) -> list[str]:
+    """Return ``references`` plus one more, in Scripture order."""
+    return sorted([*references, extra], key=lambda ref: tuple(int(part) for part in ref.split()[1].split(":")))
 
 
 def _findings(manifest_path: Path, document: dict) -> None:
@@ -158,8 +172,41 @@ def test_decision_leaves_out_the_defective_chapter(package_root: Path, make_work
     assert not clean.narrowed and not clean.blocked and clean.effective.label() == "1CH 5"
 
 
-def test_rtc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root: Path, make_workspace) -> None:
-    """An RTC Run planned over a scope with a defective chapter runs the rest and reports that chapter."""
+def test_verse_defect_leaves_out_only_its_verses(package_root: Path, make_workspace) -> None:
+    """PO 2026-12-03: a defect located to a verse leaves out that verse, not its chapter."""
+    root = _workspace(package_root, make_workspace, defect="duplicate")
+    config = load_ecosystem(root / "ecosystem.yml")
+    projects = [("WIP", config.project("usWIP")), ("REFERENCE", config.project("usNIVv2"))]
+
+    decision = decide_effective_scope(config, projects, parse_analysis_scope(SCOPE))
+    assert decision.narrowed, decision
+    assert decision.effective.label() == "1CH 5:1-6:1; 1CH 24"
+    assert [row["scope"] for row in decision.excluded] == ["1CH 6:2"]
+    assert decision.excluded[0]["code"] == SCOPE_VERSE_COMPILE_DEFECT
+    assert decision.excluded[0]["issues"][0]["code"] == "DUPLICATE_VERSE_RANGE"
+    assert decide_effective_scope(config, projects, parse_analysis_scope("1CH 6:2")).blocked
+
+
+def test_left_out_verses_are_never_routed_as_context() -> None:
+    """Records of left-out verses and chapters are dropped from the context pool; the rest stay."""
+    from sage.work_units import EvidenceRecord
+
+    records = [EvidenceRecord("1CH", chapter, verse, verse, {}) for chapter in (5, 6, 7) for verse in (1, 2)]
+    kept = without_excluded_chapters(records, [{"scope": "1CH 6:2"}, {"scope": "1CH 7"}])
+    assert [record.reference for record in kept] == ["1CH 5:1", "1CH 5:2", "1CH 6:1"]
+
+
+@pytest.mark.parametrize(
+    ("defect", "effective", "left_out", "code"),
+    [
+        ("chapter", "1CH 5; 1CH 24", "1CH 6", SCOPE_CHAPTER_COMPILE_DEFECT),
+        ("duplicate", "1CH 5:1-6:1; 1CH 24", "1CH 6:2", SCOPE_VERSE_COMPILE_DEFECT),
+    ],
+)
+def test_rtc_run_reviews_the_rest_and_reports_the_left_out_chapter(
+    package_root: Path, make_workspace, defect: str, effective: str, left_out: str, code: str
+) -> None:
+    """An RTC Run planned over a scope with a defective chapter or verse runs the rest and reports what was left out."""
     root = _workspace(package_root, make_workspace, defect="none")
     store = JobStore(root, root / "ecosystem.yml")
     job = store.create_job(
@@ -169,14 +216,14 @@ def test_rtc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root:
         bindings={"wip": "usWIP", "reference": "usNIVv2"},
         imported_at=IMPORT_TIME,
     )
-    _plant(root)
+    _plant(root, defect)
     runtime_settings = store.ensure_runtime_files(job)
     planned = _plan(package_root, runtime_settings, job.tool, "rtc", SCOPE, Path("plans/PREVIEW.manifest.json"))
     assert planned.returncode == 0, planned.stderr + planned.stdout
     preview = json.loads(planned.stdout)
-    assert preview["operator_scope"] == "1CH 5; 1CH 24"
+    assert preview["operator_scope"] == effective
     assert preview["requested_scope"] == "1CH 5-6; 1CH 24"
-    assert [row["scope"] for row in preview["excluded_portions"]] == ["1CH 6"]
+    assert [row["scope"] for row in preview["excluded_portions"]] == [left_out]
 
     # The menu creates the Run with the effective scope and stores the preview as the approved plan.
     run = store.create_run(job, operation="rtc", scope=preview["operator_scope"])
@@ -202,7 +249,7 @@ def test_rtc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root:
     )
     stage_plan_path = Path(composite["stages"][0]["plan_path"])
     stage_plan = _manifest(stage_plan_path)
-    assert [row["scope"] for row in stage_plan["not_assessed_portions"]] == ["1CH 6"]
+    assert [row["scope"] for row in stage_plan["not_assessed_portions"]] == [left_out]
     for unit in stage_plan["work_units"]:
         manifest_path = Path(unit["manifest_path"])
         _findings(manifest_path, _meaning_document(_manifest(manifest_path)))
@@ -210,21 +257,31 @@ def test_rtc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root:
 
     assert continue_saw_plan(config, Path(composite["plan_path"]))["status"] == "READY_TO_AGGREGATE"
     stage_aggregate = aggregate_act_plan(config, stage_plan_path)
-    assert stage_aggregate["coverage"]["reviewed_references"] == REVIEWED
-    assert stage_aggregate["coverage"]["not_assessed_references"] == ["1CH 6"]
-    assert [row["code"] for row in stage_aggregate["exceptions"]] == [SCOPE_CHAPTER_COMPILE_DEFECT]
+    reviewed = REVIEWED if defect == "chapter" else _with(REVIEWED, "1CH 6:1")
+    assert stage_aggregate["coverage"]["reviewed_references"] == reviewed
+    assert stage_aggregate["coverage"]["not_assessed_references"] == [left_out]
+    assert [row["code"] for row in stage_aggregate["exceptions"]] == [code]
 
     result = continue_saw_plan(config, Path(composite["plan_path"]))
     assert result["status"] == "COMPLETE", result
     final = _manifest(result["aggregate_path"])
-    assert final["coverage"]["reviewed_references"] == REVIEWED
-    assert "1CH 6" in final["coverage"]["not_assessed_references"]
+    assert final["coverage"]["reviewed_references"] == reviewed
+    assert left_out in final["coverage"]["not_assessed_references"]
     reports = "\n".join(Path(path).read_text(encoding="utf-8") for path in result["report_paths"])
-    assert "1CH 6" in reports and SCOPE_CHAPTER_COMPILE_DEFECT in reports
+    assert left_out in reports and code in reports
 
 
-def test_stc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root: Path, make_workspace) -> None:
-    """An STC Run with the effective scope reports the left-out chapter with its other not-assessed scope."""
+@pytest.mark.parametrize(
+    ("defect", "effective", "left_out", "code"),
+    [
+        ("chapter", "1CH 5; 1CH 24", "1CH 6", SCOPE_CHAPTER_COMPILE_DEFECT),
+        ("duplicate", "1CH 5:1-6:1; 1CH 24", "1CH 6:2", SCOPE_VERSE_COMPILE_DEFECT),
+    ],
+)
+def test_stc_run_reviews_the_rest_and_reports_the_left_out_chapter(
+    package_root: Path, make_workspace, defect: str, effective: str, left_out: str, code: str
+) -> None:
+    """An STC Run with the effective scope reports the left-out chapter or verses with its other not-assessed scope."""
     root = _workspace(package_root, make_workspace, defect="none")
     store = JobStore(root, root / "ecosystem.yml")
     job = store.create_job(
@@ -234,12 +291,12 @@ def test_stc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root:
         bindings={"wip": "usWIP"},
         imported_at=IMPORT_TIME,
     )
-    _plant(root)
+    _plant(root, defect)
     runtime_settings = store.ensure_runtime_files(job)
     planned = _plan(package_root, runtime_settings, job.tool, "stc", SCOPE, Path("plans/PREVIEW.manifest.json"))
     assert planned.returncode == 0, planned.stderr + planned.stdout
     preview = json.loads(planned.stdout)
-    assert preview["operator_scope"] == "1CH 5; 1CH 24"
+    assert preview["operator_scope"] == effective
 
     run = store.create_run(job, operation="stc", scope=preview["operator_scope"])
     approved_path = run.root / "plans" / "APPROVED-WORK-UNITS.json"
@@ -257,7 +314,7 @@ def test_stc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root:
         job_id=job.job_id,
         run_id=run.run_id,
     )
-    assert [row["scope"] for row in plan["not_assessed_portions"]] == ["1CH 6"]
+    assert [row["scope"] for row in plan["not_assessed_portions"]] == [left_out]
     for unit in plan["work_units"]:
         manifest_path = Path(unit["manifest_path"])
         manifest = _manifest(manifest_path)
@@ -270,9 +327,10 @@ def test_stc_run_reviews_the_rest_and_reports_the_left_out_chapter(package_root:
 
     assert continue_analysis_plan(config, Path(plan["plan_path"]))["status"] == "READY_TO_AGGREGATE"
     aggregate = aggregate_act_plan(config, Path(plan["plan_path"]))
-    assert aggregate["coverage"]["reviewed_references"] == REVIEWED
-    assert aggregate["coverage"]["not_assessed_references"] == ["1CH 6"]
-    assert [row["code"] for row in aggregate["exceptions"]] == [SCOPE_CHAPTER_COMPILE_DEFECT]
+    reviewed = REVIEWED if defect == "chapter" else _with(REVIEWED, "1CH 6:1")
+    assert aggregate["coverage"]["reviewed_references"] == reviewed
+    assert aggregate["coverage"]["not_assessed_references"] == [left_out]
+    assert [row["code"] for row in aggregate["exceptions"]] == [code]
 
 
 def _rtc_with_ol_request(package_root: Path, make_workspace, *, book: str, request_ref: str, defect: tuple[int, int]):

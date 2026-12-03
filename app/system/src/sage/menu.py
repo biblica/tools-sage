@@ -3316,7 +3316,7 @@ class SageControlCenter:
         )
         self.io.write(f"Operation:     {operation_label}")
         self.io.write(f"Scope:         {result.get('operator_scope') or scope}")
-        # The plan may have left out chapters with compile defects; they are stated, never asked about.
+        # The plan may have left out verses or chapters with compile defects; they are stated, never asked about.
         for row in result.get("excluded_portions") or []:
             first = dict((row.get("issues") or [{}])[0])
             self.io.write(

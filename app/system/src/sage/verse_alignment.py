@@ -128,6 +128,9 @@ class ProjectVerseIndex:
         compare=False,
     )
     _existing_local_refs: frozenset[VerseRef] = field(repr=False, compare=False)
+    # Coordinates the Project text holds more than once: left out of the index and refused on lookup, so a
+    # duplicated verse outside a Run's scope (left out at planning) does not stop the whole book.
+    duplicate_record_keys: frozenset[RecordKey] = field(default=frozenset(), compare=False)
 
     @classmethod
     def cached(
@@ -174,13 +177,15 @@ class ProjectVerseIndex:
         schema_snapshot = deepcopy(schema)
         aligned_rows: list[AlignedEvidenceRecord] = []
         by_record_key: dict[RecordKey, AlignedEvidenceRecord] = {}
-        for record in sorted(tuple(records), key=_record_order):
+        ordered = sorted(tuple(records), key=_record_order)
+        counts: dict[RecordKey, int] = {}
+        for record in ordered:
+            counts[_record_key(record)] = counts.get(_record_key(record), 0) + 1
+        duplicates = frozenset(key for key, count in counts.items() if count > 1)
+        for record in ordered:
             key = _record_key(record)
-            if key in by_record_key:
-                raise ValidationError(
-                    f"Duplicate evidence record in Project {normalized_project_id}: {record.reference}",
-                    code="VERSE_ALIGNMENT_RECORD_DUPLICATE",
-                )
+            if key in duplicates:
+                continue
             local_refs = frozenset(record.refs)
             aligned = AlignedEvidenceRecord(
                 record=record,
@@ -213,6 +218,7 @@ class ProjectVerseIndex:
             _by_record_key=MappingProxyType(by_record_key),
             _by_canonical=MappingProxyType(by_canonical),
             _existing_local_refs=existing_local_refs,
+            duplicate_record_keys=duplicates,
         )
 
     def _aligned_for_records(
@@ -223,6 +229,11 @@ class ProjectVerseIndex:
         selected: dict[RecordKey, AlignedEvidenceRecord] = {}
         for record in records:
             key = _record_key(record)
+            if key in self.duplicate_record_keys:
+                raise ValidationError(
+                    f"Duplicate evidence record in Project {self.project_id}: {record.reference}",
+                    code="VERSE_ALIGNMENT_RECORD_DUPLICATE",
+                )
             aligned = self._by_record_key.get(key)
             if aligned is None or aligned.record != record:
                 raise ValidationError(

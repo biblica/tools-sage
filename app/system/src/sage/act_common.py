@@ -1185,7 +1185,7 @@ def approved_scope_exclusions(
     job_id: str | None,
     run_id: str | None,
 ) -> list[dict[str, Any]]:
-    """Return the chapters the Run's approved plan left out for compile defects, as not-assessed portions."""
+    """Return the verses and chapters the Run's approved plan left out for compile defects, as not-assessed portions."""
     if not job_id or not run_id:
         return []
     store = JobStore(config.root, config.settings_path)
@@ -1199,7 +1199,7 @@ def approved_scope_exclusions(
 
 
 def excluded_portion_rows(plan: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Project a plan's excluded chapters onto the shared ``not_assessed_portions`` row shape."""
+    """Project a plan's excluded verses and chapters onto the shared ``not_assessed_portions`` row shape."""
     return [
         {
             "scope": str(row["scope"]),

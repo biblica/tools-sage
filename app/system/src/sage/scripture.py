@@ -787,6 +787,29 @@ def issue_chapters(issue: dict[str, str], book: str) -> frozenset[int] | None:
     return frozenset(chapter for _, chapter, _, _ in own if chapter is not None)
 
 
+def issue_verses(issue: dict[str, str], book: str) -> frozenset[tuple[int, int]] | None:
+    """Return the ``(chapter, verse)`` coordinates of ``book`` one validation issue is located in.
+
+    ``None`` means the issue is not located to verses (no coordinate, or only a book or chapter one),
+    so the caller falls back to :func:`issue_chapters`. An issue located only in other books returns an
+    empty set.
+    """
+    matches = _issue_coordinates(issue)
+    if not matches:
+        return None
+    own = [match for match in matches if match[0] == book]
+    if not own:
+        return frozenset()
+    if any(start is None for _, _, start, _ in own):
+        return None
+    return frozenset(
+        (chapter, verse)
+        for _, chapter, start, end in own
+        if chapter is not None and start is not None
+        for verse in range(start, (end or start) + 1)
+    )
+
+
 def _issue_coordinates(issue: dict[str, str]) -> list[tuple[str, int | None, int | None, int | None]]:
     """Return the most specific canonical coordinates named anywhere in one issue."""
     matches: list[tuple[int, str, int | None, int | None, int | None]] = []

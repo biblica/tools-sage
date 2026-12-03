@@ -176,13 +176,11 @@ def _create_stc_task(
     # A portion the WIP has no text for cannot be compared; it is reported NOT_ASSESSED, not a reason to stop.
     absent_portions: list[str] = []
     unplannable_spans: list[dict[str, Any]] = []
-    # Chapters left out at planning for compile defects: reported as not assessed, never routed as context.
-    excluded_portions = (
-        approved_scope_exclusions(config, workflow=workflow, job_id=job_id, run_id=run_id)
-        if auto_partition and work_unit_id is None
-        else []
-    )
-    context_records = without_excluded_chapters(wip_records_all, excluded_portions)
+    # Text left out at planning for compile defects is never routed as context, in the parent plan or in any
+    # work-unit task; the parent plan reports it as not assessed.
+    planned_exclusions = approved_scope_exclusions(config, workflow=workflow, job_id=job_id, run_id=run_id)
+    excluded_portions = planned_exclusions if auto_partition and work_unit_id is None else []
+    context_records = without_excluded_chapters(wip_records_all, planned_exclusions)
     planned_units: list[Any] = []
     for portion_index, portion in enumerate(analysis_scope_portions(scope), start=1):
         portion_records = tuple(
@@ -341,7 +339,7 @@ def _create_stc_task(
         assert wip_index is not None and ol_index is not None
         primary_wip = select_records_for_scope(wip_records_all, scope)
         context_wip = _records_intersecting_reference_values(
-            wip_records_all,
+            context_records,
             all_context,
         )
         primary_alignment = align_records(primary_wip, wip_index, ol_index)
@@ -367,8 +365,9 @@ def _create_stc_task(
             ],
             # WIP verses whose original-language verses carry other numbers (shift, merge, or split).
             "verse_correspondence": record_correspondence(primary_wip, wip_index, ol_index),
-            # Verses far shorter or longer than their OL text: candidates for omissions and additions.
-            "length_outliers": length_outliers(primary_wip, wip_records_all, wip_index, ol_index),
+            # Verses far shorter or longer than their OL text: candidates for omissions and additions. The
+            # book's median ratio leaves out text excluded at planning.
+            "length_outliers": length_outliers(primary_wip, context_records, wip_index, ol_index),
             # Verses missing the WIP's usual rendering of an original-language name.
             "name_check": _stc_name_check(config, output, service, primary_wip),
             "numeric_candidates": numeric_candidates(
