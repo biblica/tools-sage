@@ -94,6 +94,20 @@ RUN_STOP_CODES = frozenset(
         "PROVIDER_ROUTE_IDENTITY_MISMATCH",
     }
 )
+# Base error-class codes say nothing specific; until each raise has its own code they keep the interim rule.
+GENERIC_CODES = frozenset(
+    {
+        "SAGE_ERROR",
+        "VALIDATION_ERROR",
+        "CONFIGURATION_ERROR",
+        "VERSIFICATION_ERROR",
+        "TRANSACTION_ERROR",
+        "GENERATION_ERROR",
+        "MEMORY_GOVERNANCE_ERROR",
+    }
+)
+# Proceed families whose repair is to run the unit again: retried before the Operator is asked.
+_RETRIED_FAMILIES = frozenset({"P3", "P5"})
 # A non-content code that already cost this many units is systemic: the next one stops the Run.
 CIRCUIT_BREAKER_UNITS = 2
 
@@ -148,12 +162,18 @@ def unit_failure_action(
 ) -> str:
     """Decide what the plan runner does after one failed work-unit attempt.
 
-    ``attempts`` counts failures so far, including this one. The Run stop catalog decides first: an
-    external code (class b) STOPs; a source-text code (class a) is NOT_ASSESSED at once; a model-output
-    code (class a, ``retry``) RETRYs until ``cap`` failures, then is NOT_ASSESSED. For every other code,
-    integrity codes, environment conditions, and provider/configuration/controller failures STOP;
-    anything else RETRYs until ``cap`` failures, then the unit is NOT_ASSESSED. ``prior_not_assessed_codes`` are the codes of units this Run already
-    sealed NOT_ASSESSED: a non-content code that recurs that often trips the circuit breaker and STOPs.
+    ``attempts`` counts failures so far, including this one. The Run stop catalog decides: an external
+    code (class b) STOPs; a source-text code (class a) is NOT_ASSESSED at once; a model-output code
+    (class a, ``retry``) RETRYs until ``cap`` failures, then is NOT_ASSESSED. A class (c) code in the
+    catalog STOPs so the Operator chooses Proceed with "[issue]" or Terminate Run; Redo (P3) and
+    auto-repair (P5) codes are first retried until ``cap`` failures, since retrying is what Redo does
+    (unless the code is an integrity guard, whose artifact a plain retry would meet again). Setup-only
+    codes (class n) STOP. Generic codes (``VALIDATION_ERROR`` and the other base error codes) and codes
+    missing from the catalog keep the interim rule until their raises get their own codes: integrity
+    codes, environment conditions and provider/configuration/controller failures STOP; anything else
+    RETRYs until ``cap`` failures, then the unit is NOT_ASSESSED. ``prior_not_assessed_codes`` are the
+    codes of units this Run already sealed NOT_ASSESSED: a non-content code that recurs that often trips
+    the circuit breaker and STOPs.
     """
     value = str(code or "").strip().upper()
     entry = stop_entry(value)
@@ -163,8 +183,11 @@ def unit_failure_action(
         if not entry.retry:
             return NOT_ASSESSED  # source text: deterministic, so reported at once, never retried
         return "RETRY" if attempts < cap else NOT_ASSESSED  # model output: retry, then report
-    # Class (c), setup-only and uncatalogued codes keep the interim rule below until the Operator
-    # prompt (Proceed with "[issue]" / Terminate Run, TODO-20261203-001 step 4) replaces it.
+    if entry.known and value not in GENERIC_CODES:
+        retried = entry.stop_class == "c" and entry.proceed in _RETRIED_FAMILIES and not is_integrity_code(value)
+        if retried and attempts < cap:
+            return "RETRY"
+        return "STOP"  # class (c): the Operator decides; class (n): setup, nothing to retry
     if is_integrity_code(value) or value in RUN_STOP_CODES:
         return "STOP"
     if str(disposition or "").upper() in _ENVIRONMENT_DISPOSITIONS:

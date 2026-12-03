@@ -80,7 +80,7 @@ def test_po_answers_are_reflected() -> None:
 
 
 def test_unknown_and_legacy_codes() -> None:
-    """An uncatalogued code defaults to class c with no safe Proceed; SAW_ codes resolve to RTC_/STC_."""
+    """An unlisted in the catalog code defaults to class c with no safe Proceed; SAW_ codes resolve to RTC_/STC_."""
     unknown = stop_entry("SOMETHING_NEW_HAPPENED")
     assert not unknown.known and unknown.stop_class == "c" and unknown.proceed == "P7"
     legacy = stop_entry("SAW_APPROVED_PLAN_STALE")
@@ -104,10 +104,31 @@ def test_unit_failure_action_follows_the_catalog(code: str, first: str, at_cap: 
     assert unit_failure_action(code, disposition, 3) == at_cap
 
 
-def test_class_c_keeps_the_interim_rule_until_the_operator_prompt() -> None:
-    """Integrity guards still stop; generic class-c codes still retry, until step 4 adds the prompt."""
-    assert unit_failure_action("ACT_INPUT_STALE", "STALE", 1) == "STOP"
+@pytest.mark.parametrize(
+    ("code", "first", "at_cap"),
+    [
+        ("ACT_INPUT_STALE", "STOP", "STOP"),  # P1: the Operator decides
+        ("LOCK_ERROR", "STOP", "STOP"),  # P7: no longer retried three times for nothing (RS-11)
+        ("LLM_HANDOFF_CONTEXT_LIMIT_EXCEEDED", "STOP", "STOP"),  # P2, PO Q6
+        ("EXECUTION_RECEIPT_IDENTITY_MISMATCH", "RETRY", "STOP"),  # P3: redo by retrying, then ask
+        ("LLM_TASK_OUTPUT_NOT_EMPTY", "STOP", "STOP"),  # P3 integrity guard
+        ("WORKSPACE_INITIALIZATION_BLOCKED", "RETRY", "STOP"),  # P5: auto-repair by retrying, then ask
+        ("NCA_PHASE_CHECKPOINT_INVALID", "STOP", "STOP"),  # P3 but an integrity guard: no blind retry
+        ("SQS_CONFIG_INVALID", "STOP", "STOP"),  # class n
+    ],
+)
+def test_class_c_codes_go_to_the_operator(code: str, first: str, at_cap: str) -> None:
+    """A listed in the catalog class-(c) code stops for the Operator prompt; Redo and auto-repair codes retry first."""
+    disposition = classify_exception(ValidationError("x", code=code))[0]
+    assert unit_failure_action(code, disposition, 1) == first
+    assert unit_failure_action(code, disposition, 3) == at_cap
+
+
+def test_generic_codes_keep_the_interim_rule() -> None:
+    """Base error codes still retry to NOT_ASSESSED until their raises get their own codes."""
     assert unit_failure_action("VALIDATION_ERROR", "ERROR", 1) == "RETRY"
+    assert unit_failure_action("VALIDATION_ERROR", "ERROR", 3) == NOT_ASSESSED
+    assert unit_failure_action("CONFIGURATION_ERROR", "ERROR", 1) == "STOP"
 
 
 def test_recorded_event_carries_the_stop_entry_and_a_next_action(tmp_path: Path) -> None:

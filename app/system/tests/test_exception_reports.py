@@ -1233,6 +1233,32 @@ def test_cli_task_failure_applies_the_shared_unit_policy(make_workspace, monkeyp
     assert len(exceptions_for_run(run.root)) == 3
 
 
+def test_cli_stop_states_the_decision_and_leaves_the_run_open(make_workspace, monkeypatch, capsys) -> None:
+    """The CLI cannot ask: a class (c) stop names its class and fixer, and the Run stays open for the menu."""
+    from sage.cli import _cli_unit_failure
+    from sage.errors import ValidationError
+
+    root = make_workspace()
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "saw")
+    run = store.create_run(job, operation="rtc", scope="MAT 1:1")
+    config = load_ecosystem(store.ensure_runtime_files(job))
+    manifest = run.root / "tasks" / "unit" / "task-manifest.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(
+        json.dumps({"task_id": "T-CLI", "workflow": "saw", "operation": "rtc", "job_id": job.job_id,
+                    "run_id": run.run_id, "expected_references": ["MAT 1:1"]}) + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("SAGE_MENU_DRIVER", raising=False)
+    _cli_unit_failure(config, manifest, ValidationError("held", code="LOCK_ERROR"))
+
+    err = capsys.readouterr().err
+    assert "Work-unit failure policy: STOP" in err
+    assert "Run stop: class c, Proceed P7" in err and "Terminate Run" in err
+    assert store.load_run(job, run.run_id).status not in {"TERMINATED", "COMPLETE"}
+
+
 def test_a_run_driven_by_one_session_is_locked_for_another(make_workspace) -> None:
     """The Run driver lock refuses a second live owner."""
     from sage.errors import LockError

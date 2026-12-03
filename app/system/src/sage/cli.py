@@ -2410,6 +2410,20 @@ def _cli_unit_failure(config: Any, task: Any, exc: SageError) -> None:
         stage=str(manifest.get("rtc_stage") or manifest.get("operation") or "") or None,
     )
     print(f"Work-unit failure policy: {action} (attempt {attempts}).", file=sys.stderr)
+    if action == "STOP":
+        # The CLI runs one step and cannot ask; the Run stays open and the menu's Continue asks the
+        # Operator to Proceed or Terminate Run (TODO-20261203-001).
+        from .stop_catalog import stop_entry
+
+        entry = stop_entry(exc.code)
+        who = "the Operator" if entry.who_fixes == "OPERATOR" else "the SAGE developers"
+        print(
+            f"Run stop: class {entry.stop_class}"
+            + (f", Proceed {entry.proceed}" if entry.proceed else "")
+            + f"; fixed by {who}. {entry.next_action()} The Run stays open: Continue it from the SAGE "
+            "menu to choose Proceed or Terminate Run.",
+            file=sys.stderr,
+        )
 
 
 def command_task_execute(args: argparse.Namespace) -> int:
@@ -3772,7 +3786,7 @@ def command_plan(args: argparse.Namespace) -> int:
         resource_role=selected_role,
     )
     selected = select_records_for_scope(all_records, scope)
-    # Boundary context never comes from a chapter left out for a compile defect.
+    # Boundary context never comes from text left out for a compile defect.
     context_records = (
         without_excluded_chapters(all_records, scope_decision.excluded)
         if scope_decision is not None and scope_decision.narrowed
