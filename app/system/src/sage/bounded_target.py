@@ -690,10 +690,15 @@ def record_target_commit(
     task_id: str,
     run_id: str,
     created_utc: str,
+    transaction: FileTransaction | None = None,
 ) -> dict[str, Any]:
-    """Record immutable bounded before/after TARGET evidence for one successful commit."""
+    """Record immutable bounded before/after TARGET evidence for one commit.
+
+    With ``transaction``, the history files are staged in the same transaction as the TARGET
+    write, so the TARGET never changes without its history (and a refused history refuses the
+    commit). Call it before ``transaction.commit()``.
+    """
     root = history_root(job_root)
-    root.mkdir(parents=True, exist_ok=True)
     before_scope = extract_scope_usfm(before_text, scope_value) if before_text.strip() else ""
     after_scope = extract_scope_usfm(after_text, scope_value)
     if not after_scope.strip():
@@ -708,9 +713,12 @@ def record_target_commit(
         f"{ordering_ns:020d}-{transaction_id[:12]}"
     )
     entry = root / commit_id
-    entry.mkdir(parents=True, exist_ok=False)
-    atomic_write_text(entry / "before-scope.usfm", before_scope)
-    atomic_write_text(entry / "after-scope.usfm", after_scope)
+    if entry.exists():
+        raise ValidationError(
+            "TARGET history entry already exists",
+            code="TARGET_HISTORY_ENTRY_EXISTS",
+            details={"commit_id": commit_id},
+        )
     manifest = {
         "schema_version": "1.0",
         "commit_id": commit_id,
@@ -728,7 +736,15 @@ def record_target_commit(
         "created_chapters": sorted(chapter_numbers(after_text) - chapter_numbers(before_text)) if before_text.strip() else [],
         "replaced_existing_text": _replaced_existing_text(before_text, after_text, scope_value),
     }
-    atomic_write_json(entry / "manifest.json", manifest)
+    if transaction is not None:
+        transaction.stage_text(entry / "before-scope.usfm", before_scope)
+        transaction.stage_text(entry / "after-scope.usfm", after_scope)
+        transaction.stage_json(entry / "manifest.json", manifest)
+    else:
+        entry.mkdir(parents=True, exist_ok=False)
+        atomic_write_text(entry / "before-scope.usfm", before_scope)
+        atomic_write_text(entry / "after-scope.usfm", after_scope)
+        atomic_write_json(entry / "manifest.json", manifest)
     return {**manifest, "history_path": str(entry / "manifest.json")}
 
 

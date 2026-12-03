@@ -849,3 +849,45 @@ def test_target_commit_history_lists_the_verses_whose_text_was_replaced(tmp_path
         created_utc="2026-10-22T00:00:00+00:00",
     )
     assert record["replaced_existing_text"] == ["MRK 1:1"]
+
+
+def test_target_history_is_staged_in_the_commit_transaction(tmp_path: Path) -> None:
+    """RS-1: TARGET and its history commit together; a refused history leaves TARGET unchanged."""
+    import pytest
+
+    from sage.bounded_target import list_target_history, record_target_commit
+    from sage.errors import ValidationError
+    from sage.transactions import FileTransaction
+
+    before = "\\id MAT T\n\\c 1\n\\v 1 OLD\n"
+    after = "\\id MAT T\n\\c 1\n\\v 1 NEW\n"
+    target = tmp_path / "project" / "41MAT.SFM"
+    target.parent.mkdir()
+    target.write_text(before, encoding="utf-8")
+    job_root = tmp_path / "job"
+
+    tx = FileTransaction(tmp_path / "tx", operation="TEST", allowed_roots=(target.parent, job_root))
+    tx.stage_text(target, after)
+    record_target_commit(
+        job_root=job_root, target_file=target, scope_value="MAT 1:1", before_text=before,
+        after_text=after, transaction_id=tx.transaction_id, task_id="TASK", run_id="RUN",
+        created_utc="2026-12-03T00:00:00Z", transaction=tx,
+    )
+    assert list_target_history(job_root) == []  # nothing is written before the commit
+    tx.commit()
+    assert target.read_text(encoding="utf-8") == after
+    rows = list_target_history(job_root, scope_value="MAT 1:1")
+    assert len(rows) == 1 and rows[0]["transaction_id"] == tx.transaction_id
+
+    empty_after = "\\id MAT T\n\\c 1\n"
+    tx2 = FileTransaction(tmp_path / "tx", operation="TEST", allowed_roots=(target.parent, job_root))
+    tx2.stage_text(target, empty_after)
+    with pytest.raises(ValidationError) as caught:
+        record_target_commit(
+            job_root=job_root, target_file=target, scope_value="MAT 1:1", before_text=after,
+            after_text=empty_after, transaction_id=tx2.transaction_id, task_id="TASK", run_id="RUN",
+            created_utc="2026-12-03T00:00:01Z", transaction=tx2,
+        )
+    assert caught.value.code == "TARGET_HISTORY_AFTER_SCOPE_EMPTY"
+    assert target.read_text(encoding="utf-8") == after
+    assert len(list_target_history(job_root)) == 1

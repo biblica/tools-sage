@@ -669,31 +669,34 @@ def submit_act_task(config: EcosystemConfig, task_manifest: Path) -> dict[str, A
                 if before_text.strip()
                 else commit_text
             )
-            lock_path = config.workflow("bic").lock_root / "self-check-commit.lock"
-            with WorkspaceLock(lock_path, "BIC_SELF_CHECK_COMMIT"):
-                transaction = FileTransaction(
-                    config.workflow("bic").transaction_root,
-                    operation="BIC_SELF_CHECK_COMMIT",
-                    allowed_roots=(project.path,),
-                )
-                transaction.stage_bytes(target_file, after_text.encode("utf-8"))
-                transaction.commit()
             job_id = str(raw.get("job_id") or "")
             run_id = str(raw.get("run_id") or "")
             if not job_id or not run_id:
                 raise ValidationError("BIC commit requires Job and Run identity")
             job = JobStore(config.root, config.settings_path).load_job(job_id, tool="bic")
-            history = record_target_commit(
-                job_root=job.root,
-                target_file=target_file,
-                scope_value=target_scope_value,
-                before_text=before_text,
-                after_text=after_text,
-                transaction_id=transaction.transaction_id,
-                task_id=str(raw["task_id"]),
-                run_id=run_id,
-                created_utc=utc_now(),
-            )
+            lock_path = config.workflow("bic").lock_root / "self-check-commit.lock"
+            with WorkspaceLock(lock_path, "BIC_SELF_CHECK_COMMIT"):
+                transaction = FileTransaction(
+                    config.workflow("bic").transaction_root,
+                    operation="BIC_SELF_CHECK_COMMIT",
+                    allowed_roots=(project.path, job.root),
+                )
+                transaction.stage_bytes(target_file, after_text.encode("utf-8"))
+                # RS-1: the history is staged in the same transaction, so a refused history
+                # refuses the commit and the TARGET never changes without its record.
+                history = record_target_commit(
+                    job_root=job.root,
+                    target_file=target_file,
+                    scope_value=target_scope_value,
+                    before_text=before_text,
+                    after_text=after_text,
+                    transaction_id=transaction.transaction_id,
+                    task_id=str(raw["task_id"]),
+                    run_id=run_id,
+                    created_utc=utc_now(),
+                    transaction=transaction,
+                )
+                transaction.commit()
             commit = {
                 "transaction_id": transaction.transaction_id,
                 "target_file": str(target_file),
