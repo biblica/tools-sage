@@ -4,7 +4,7 @@ description: Execute one governed Source Text Correspondence (STC) work unit aga
 ---
 # Source Text Correspondence (STC)
 
-Execute only the sealed SAGE governed task described by `task-manifest.json` and `ACT.md`. Use only routed immutable inputs and return only the declared structured response. STC is read-only for every Scripture Project.
+This Skill records what a sealed SAGE governed task (`task-manifest.json` and `ACT.md`) asks of the model in one STC work unit. The model receives only the task's Process brief from `ACT.md` (rendered by `act_render.py`), the read-class rules for each routed evidence file, the routed evidence, the assignment, and the output schema. This Skill, `task-manifest.json`, and the shared references in `system/skills/global/references/` are hashed controller-only governance inputs and are not sent to the model; keep this Skill consistent with the Process brief. The model has no workspace or file tools and returns only the declared structured response. STC is read-only for every Scripture Project.
 
 Use only the supplied WIP and original-language slice as content evidence. If a finding cannot be established from that slice, do not report it. Routed linguistic profiles are interpretation rules, not Scripture evidence. Do not use model recall, pretrained Scripture wording, external translations, lexicons, commentary, web sources, or inferred textual editions.
 
@@ -18,4 +18,4 @@ Complete the semantic review for every assigned coordinate, including when there
 
 Return only the semantic fields required by the response schema. SAGE validates coordinates, normalizes finding IDs, reconciles exact primary coverage, and creates the canonical STC Run result and reports.
 
-The routed global evidence, semantic-index, and read-only analysis execution contracts apply. They do not authorize a Reference Project or RTC predecessor input for STC.
+The shared local-evidence, semantic-index, and analysis-execution references govern how SAGE builds and routes the task; the rules from them that the model must apply are in the Process brief. They do not authorize a Reference Project or RTC predecessor input for STC.

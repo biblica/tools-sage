@@ -9,6 +9,33 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-004 — RTC and STC Skills say what the model receives; no file-reading wording (review findings RTC-1, STC-2)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** none (PO accepted the open-items plan 2026-12-03, item 5)
+- **Implemented:**
+  - `skills/rtc/SKILL.md`, `skills/rtc-focused-check/SKILL.md`, `skills/rtc-original-language-review/SKILL.md`
+    and `skills/stc/SKILL.md` follow the 2026-10-22 BIC pattern (`IMP-20261022-002`): each says it records
+    what a sealed task asks of the model, that the model receives only the `act_render.py` Process brief,
+    the read-class rules, the routed evidence, the assignment and the output schema, and that the Skill,
+    `task-manifest.json` and the shared references are hashed controller-only inputs. Wording addressed to a
+    model reading files ("Execute only the sealed ... task described by `task-manifest.json`", "Enforce the
+    LOCAL EVIDENCE BOUNDARY in `task-manifest.json`", "Read every listed Skill reference") is gone. The
+    review and evidence rules themselves are unchanged.
+  - `skills/global/README.md`: the controller checks the shared references' hashes; it does not route them
+    to a model. It names the only reference files a model receives (BIC's protected rewrite rules, NCA's
+    two extraction contracts).
+  - `config/skills.json`: the four `adapted_sha256` pins are updated.
+  - `tests/test_act_render.py`: every RTC, STC and BIC Skill names the Process brief as model input, says it
+    is not sent to the model, and has none of the file-reading wording; the shared README says the
+    references are only hashed.
+- **Verification:** full SAGE suite with `PYTHONDONTWRITEBYTECODE=1`: all passed (exit 0, no failures).
+- **Effect:** no model input changes. An open RTC or STC task sealed with the old Skill hash fails
+  `ACT_INPUT_STALE` (integrity guard). No qualification receipts exist on this machine, so none go stale.
+- **Not done:** NCA-2 (the NCA Skill) is held with NCA-1, which is back with the PO (see
+  [the plan](reviews/PLAN-20261203-OPEN-ITEMS.md), item 3).
+
 ### IMP-20261203-003 — Documentation tests pass again: PCC cheat sheet allowed, private folder not scanned (review plan item 2)
 
 - **Version:** `0.02b1`

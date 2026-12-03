@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
+
+import pytest
 
 from sage.act_render import nca_phase_instruction, process_brief_lines, process_brief_section
 from sage.llm_tasks import _act_control_capsule
@@ -102,3 +105,26 @@ def test_nca_instruction_is_rendered_here_and_unchanged() -> None:
     )
     assert not hasattr(model_tasks, "_PHASE_INSTRUCTIONS")
 
+
+
+_SKILLS_ROOT = Path(__file__).resolve().parents[1] / "skills"
+
+
+@pytest.mark.parametrize(
+    "skill",
+    ["rtc", "rtc-focused-check", "rtc-original-language-review", "stc", "bic-inspect", "bic-rewrite", "bic-self-check"],
+)
+def test_skill_names_the_process_brief_as_what_the_model_receives(skill: str) -> None:
+    """A Skill is controller-only: it names the Process brief as model input and never tells a model to read files."""
+    text = " ".join((_SKILLS_ROOT / skill / "SKILL.md").read_text(encoding="utf-8").split())
+    assert "Process brief from `ACT.md`" in text and "`act_render.py`" in text
+    assert "are not sent to the model" in text
+    for wording in ("Execute only the sealed", "Read every listed Skill reference", "Enforce the `LOCAL EVIDENCE BOUNDARY`"):
+        assert wording not in text, (skill, wording)
+
+
+def test_shared_skill_readme_says_the_references_are_only_hashed() -> None:
+    """The shared references are hash-checked, never routed to a model."""
+    text = " ".join((_SKILLS_ROOT / "global" / "README.md").read_text(encoding="utf-8").split())
+    assert "validates and routes" not in text
+    assert "the files are not sent to the model" in text

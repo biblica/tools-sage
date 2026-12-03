@@ -4,11 +4,11 @@ description: Execute one governed internal stage of the composite Reference Text
 ---
 # Reference Text Comparison (RTC) stage
 
-Execute only the sealed SAGE governed task described by `task-manifest.json` and `ACT.md`. Use only routed immutable inputs; do not depend on provider workspace browsing, external file tools, or unlisted context. Return only the declared structured response. RTC is read-only for every external Scripture resource.
+This Skill records what a sealed SAGE governed task (`task-manifest.json` and `ACT.md`) asks of the model in one RTC stage. The model receives only the task's Process brief from `ACT.md` (rendered by `act_render.py`), the read-class rules for each routed evidence file, the routed evidence, the assignment, and the output schema. This Skill, `task-manifest.json`, and the shared references in `system/skills/global/references/` are hashed controller-only governance inputs and are not sent to the model; keep this Skill consistent with the Process brief. The model has no workspace or file tools and returns only the declared structured response. RTC is read-only for every external Scripture resource.
 
-Enforce the `LOCAL EVIDENCE BOUNDARY` in `task-manifest.json`. Content evidence is SAGE-local only: use each routed file only according to its `evidence_class`. Do not use model recall, pretrained Scripture knowledge, external Scripture/translations/lexicons/commentary, web sources, or unstated facts as content evidence. General orthographic, morphological, grammatical, and syntactic competence may be used only to understand or express the routed evidence; it must not introduce unsupported content.
+SAGE enforces the local evidence boundary sealed in `task-manifest.json`. Content evidence is SAGE-local only: the model uses each routed file only according to its evidence class. Model recall, pretrained Scripture knowledge, external Scripture/translations/lexicons/commentary, web sources, and unstated facts are never content evidence. General orthographic, morphological, grammatical, and syntactic competence may be used only to understand or express the routed evidence; it must not introduce unsupported content.
 
-Reference Text Comparison (RTC) is one Operator operation orchestrated by SAGE as deterministic preflight/structural triage, conditional structural adjudication, a required Reference Text Comparison stage, conditional selective OL adjudication, and deterministic merge/coverage/finalization. This Skill receives exactly one model stage at a time. Obey the `rtc_stage` in the governed task; do not perform later stages early.
+Reference Text Comparison (RTC) is one Operator operation orchestrated by SAGE as deterministic preflight/structural triage, conditional structural adjudication, a required Reference Text Comparison stage, conditional selective OL adjudication, and deterministic merge/coverage/finalization. Each governed task carries exactly one model stage, named by its `rtc_stage`; the model does not perform later stages early.
 
 Stage rules:
 
@@ -22,4 +22,4 @@ For every stage, semantically review every assigned primary coordinate or struct
 
 Return only the stage-specific semantic fields required by the supplied response schema. SAGE materializes `output/findings.json`, injects deterministic identity/coverage/receipts, validates each stage, and finalizes the composite RTC result. The final Operator outputs are an action report plus simple plain-text, copy/paste-ready issue blocks; SAGE does not create or modify Paratext Notes XML.
 
-The routed global evidence and semantic-index contracts apply.
+The shared local-evidence, semantic-index, and analysis-execution references govern how SAGE builds and routes the task; the rules from them that the model must apply are in the Process brief.
