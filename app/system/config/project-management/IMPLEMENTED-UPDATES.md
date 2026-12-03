@@ -9,6 +9,19 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-003 — Documentation tests pass again: PCC cheat sheet allowed, private folder not scanned (review plan item 2)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** none (PO accepted the open-items plan 2026-12-03, item 2)
+- **Implemented:**
+  - `tests/test_documentation_contracts.py`: `docs/PCC-CHEAT-SHEET.md` joins the docs-root allowlist beside
+    the other Operator cheat sheets (it failed on `main` since `638e332`).
+  - The procedure-docstring test skips the git-ignored `system/config/project-management/private/` folder,
+    as `tests/test_package.py` already does, so a machine-local private script no longer fails it.
+- **Verification:** `tests/test_documentation_contracts.py`: 47 passed.
+- **Not done:** nothing.
+
 ### IMP-20261203-002 — SQS evaluation packs built from LLM-built seeds; answers no longer readable from the prompt (review finding SQS-2)
 
 - **Version:** `0.02b1`

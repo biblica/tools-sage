@@ -269,6 +269,7 @@ def test_documentation_root_contains_only_simple_operator_material() -> None:
         "KNOWN-LIMITATIONS.md",
         "NCA-CHEAT-SHEET.md",
         "OPERATOR-GUIDE.md",
+        "PCC-CHEAT-SHEET.md",
         "PROJECT-OPERATOR-CHEAT-SHEET.md",
         "RTC-STC-CHEAT-SHEET.md",
         "TUI.md",
@@ -758,7 +759,9 @@ def test_every_python_procedure_has_human_editing_documentation() -> None:
         "fixme",
     )
     for path in sorted(ROOT.rglob("*.py")):
-        if ".venv" in path.relative_to(ROOT).parts:
+        parts = path.relative_to(ROOT).parts
+        # The git-ignored private folder is machine-local and never shipped (as in test_package.py).
+        if ".venv" in parts or parts[:4] == ("system", "config", "project-management", "private"):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         assert ast.get_docstring(tree), f"module docstring missing: {path.relative_to(ROOT)}"

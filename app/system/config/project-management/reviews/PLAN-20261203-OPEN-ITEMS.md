@@ -22,6 +22,8 @@ commit lands only when the PO says so.
 
 ## 2. The two documentation-test failures that predate the review
 
+Status: DONE 2026-12-03 (`IMP-20261203-003`).
+
 Facts: `tests/test_documentation_contracts.py` fails on `main` since `638e332` because
 `docs/PCC-CHEAT-SHEET.md` is not in the docs-root allowlist, while the other Operator cheat sheets are.
 The procedure-docstring test also scans the git-ignored `project-management/private/` folder, so it
