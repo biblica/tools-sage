@@ -320,8 +320,11 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/config/project-management/reviews/QUALIFICATION.md`
 - `system/config/project-management/reviews/README.md`
 - `system/config/project-management/reviews/RTC.md`
+- `system/config/project-management/reviews/RUN-STOPS-20261203.md`
 - `system/config/project-management/reviews/SQS.md`
 - `system/config/project-management/reviews/STC.md`
+- `system/config/project-management/reviews/data`
+- `system/config/project-management/reviews/data/run-stops-20261203.tsv`
 - `system/config/python-runtime.json`
 - `system/config/qualification-baselines.json`
 - `system/config/sage-standard.json`

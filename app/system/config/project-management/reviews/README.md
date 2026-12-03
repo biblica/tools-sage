@@ -47,6 +47,8 @@ NCA's two extraction contracts and BIC's protected rewrite-detail rules.
 | SQS (packs and provider bridge) | [SQS](SQS.md) | Reviewed 2026-12-03, with live calls; SQS-1, -2, -5 fixed; SQS-3 done 2026-12-03 | 0 | 4 | 0 |
 
 Open PO items and the plan for each: [PLAN-20261203-OPEN-ITEMS](PLAN-20261203-OPEN-ITEMS.md).
+Run stop policy (`TODO-20261203-001`): inventory of every Run stop path, findings RS-1 to RS-16, Proceed
+families and PO questions in [RUN-STOPS-20261203](RUN-STOPS-20261203.md).
 
 The master prompts (`AIprompts/MasterPrompt-*`) are standalone chat prompts kept outside this
 repository, so their report lives in the git-ignored `private/` folder.
