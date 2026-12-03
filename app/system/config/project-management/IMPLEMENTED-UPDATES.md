@@ -9,6 +9,19 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-002 — BIC leaves out a scope whose task meets a source problem (stop policy step 3, part)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 3 of the plan in `reviews/RUN-STOPS-20261203.md`; RS-10)
+- **Implemented:** when preparing a BIC REWRITE or SELF-CHECK task meets a problem in the project text
+  (a class (a) code in the Run stop catalog), the scope is reported `NOT_ASSESSED` with TARGET untouched and
+  the partitioned Run continues with the next scope; an unpartitioned Run finishes with its exception
+  report. Other codes at task creation still reach the Operator decision. RTC and STC need no change (tasks
+  are created at planning; mid-Run text edits meet the stale-input guard first).
+- **Verification:** full suite 2633 passed, 2 skipped; source audit passes.
+- **Not done:** NCA partial report on Terminate; Proceed families other than P2 (step 5); later-Run reuse.
+
 ### IMP-20261204-001 — Run-path raises name their own stop code (stop policy step 3, part)
 
 - **Version:** `0.02b1`
