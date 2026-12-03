@@ -65,13 +65,13 @@ def load_model_policy(root: Path) -> dict[str, Any]:
     """Load and minimally validate the release-governed model policy."""
     path = model_policy_path(root)
     if not path.is_file():
-        raise ConfigurationError(f"Missing SAGE model policy: {path}")
+        raise ConfigurationError(f"Missing SAGE model policy: {path}", code="MODEL_POLICY_INVALID")
     try:
         value = yaml.safe_load(path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
-        raise ConfigurationError(f"Invalid SAGE model policy: {path}: {exc}") from exc
+        raise ConfigurationError(f"Invalid SAGE model policy: {path}: {exc}", code="MODEL_POLICY_INVALID") from exc
     if not isinstance(value, dict) or str(value.get("schema_version")) != "2.0":
-        raise ConfigurationError("SAGE model policy must be schema_version 2.0")
+        raise ConfigurationError("SAGE model policy must be schema_version 2.0", code="MODEL_POLICY_INVALID")
     required = (
         "qualification_policy_version",
         "unknown_route_status",
@@ -82,49 +82,62 @@ def load_model_policy(root: Path) -> dict[str, Any]:
     )
     missing = [field for field in required if field not in value]
     if missing:
-        raise ConfigurationError("SAGE model policy is missing: " + ", ".join(missing))
+        raise ConfigurationError("SAGE model policy is missing: " + ", ".join(missing), code="MODEL_POLICY_INVALID")
     if value.get("unknown_route_status") != "UNASSESSED":
-        raise ConfigurationError("SAGE model policy unknown_route_status must be UNASSESSED")
+        raise ConfigurationError(
+            "SAGE model policy unknown_route_status must be UNASSESSED",
+            code="MODEL_POLICY_INVALID",
+        )
     if value.get("accepted_operational_statuses") != ["RECOMMENDED", "QUALIFIED"]:
         raise ConfigurationError(
-            "SAGE model policy accepted_operational_statuses must be RECOMMENDED, QUALIFIED"
+            "SAGE model policy accepted_operational_statuses must be RECOMMENDED, QUALIFIED",
+            code="MODEL_POLICY_INVALID",
         )
     provisional = value.get("provisional_routing")
     if not isinstance(provisional, dict):
-        raise ConfigurationError("SAGE model policy provisional_routing must be an object")
+        raise ConfigurationError("SAGE model policy provisional_routing must be an object", code="MODEL_POLICY_INVALID")
     if "enabled_release_states" in provisional:
         raise ConfigurationError(
-            "SAGE model policy provisional routing must not use a release-state gate"
+            "SAGE model policy provisional routing must not use a release-state gate", code="MODEL_POLICY_INVALID"
         )
     if provisional.get("no_data_qualification_status") != "PROVISIONAL_UNQUALIFIED":
         raise ConfigurationError(
-            "SAGE model policy provisional no-data status must be PROVISIONAL_UNQUALIFIED"
+            "SAGE model policy provisional no-data status must be PROVISIONAL_UNQUALIFIED", code="MODEL_POLICY_INVALID"
         )
     defaults = provisional.get("default_reasoning_by_provider")
     prohibited = provisional.get("prohibited_reasoning_by_provider")
     if not isinstance(defaults, dict) or not defaults:
         raise ConfigurationError(
-            "SAGE model policy provisional provider defaults must be a non-empty object"
+            "SAGE model policy provisional provider defaults must be a non-empty object", code="MODEL_POLICY_INVALID"
         )
     if not isinstance(prohibited, dict):
         raise ConfigurationError(
-            "SAGE model policy provisional prohibited reasoning must be an object"
+            "SAGE model policy provisional prohibited reasoning must be an object", code="MODEL_POLICY_INVALID"
         )
     if provisional.get("known_negative_effect") != "BLOCK":
-        raise ConfigurationError("SAGE model policy known negative routes must BLOCK")
+        raise ConfigurationError("SAGE model policy known negative routes must BLOCK", code="MODEL_POLICY_INVALID")
     if provisional.get("stale_evidence_effect") != "BLOCK":
-        raise ConfigurationError("SAGE model policy stale route evidence must BLOCK")
+        raise ConfigurationError("SAGE model policy stale route evidence must BLOCK", code="MODEL_POLICY_INVALID")
     routes = value.get("skill_routes")
     if not isinstance(routes, dict) or not routes:
-        raise ConfigurationError("SAGE model policy skill_routes must be a non-empty object")
+        raise ConfigurationError(
+            "SAGE model policy skill_routes must be a non-empty object",
+            code="MODEL_POLICY_INVALID",
+        )
     registry_path = root.resolve() / "system" / "config" / "skills.json"
     try:
         registry = json.loads(registry_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid SAGE Skill registry: {registry_path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Invalid SAGE Skill registry: {registry_path}: {exc}",
+            code="MODEL_POLICY_INVALID",
+        ) from exc
     registered = set((registry.get("skills") or {}).keys()) if isinstance(registry, dict) else set()
     if set(routes) != registered:
-        raise ConfigurationError("SAGE model policy routes must exactly match the registered Skill IDs")
+        raise ConfigurationError(
+            "SAGE model policy routes must exactly match the registered Skill IDs",
+            code="MODEL_POLICY_INVALID",
+        )
     return value
 
 
@@ -255,7 +268,10 @@ def skill_id_for_operation(root: Path, workflow: str, operation: str) -> str:
     try:
         registry = json.loads(registry_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid SAGE Skill registry: {registry_path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Invalid SAGE Skill registry: {registry_path}: {exc}",
+            code="SKILL_REGISTRY_INVALID",
+        ) from exc
     matches = [
         str(skill_id)
         for skill_id, record in (registry.get("skills") or {}).items()

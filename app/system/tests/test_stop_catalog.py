@@ -148,3 +148,106 @@ def test_recorded_event_carries_the_stop_entry_and_a_next_action(tmp_path: Path)
         run_root=run_root,
     )
     assert own["next_action"] == "Do the specific thing."
+
+
+@pytest.mark.parametrize(
+    ("code", "first", "at_cap"),
+    [
+        ("ACT_TASK_STATE_INVALID", "STOP", "STOP"),  # was VALIDATION_ERROR: three blind retries, then NOT_ASSESSED
+        ("ACT_INPUT_MISSING", "STOP", "STOP"),  # P1, like LLM_TASK_READ_MISSING
+        ("BIC_INSPECT_ALREADY_COMMITTED", "STOP", "STOP"),  # was MEMORY_GOVERNANCE_ERROR
+        ("SKILL_REGISTRY_INVALID", "STOP", "STOP"),  # was CONFIGURATION_ERROR
+        ("USJ_CACHE_UNREADABLE", "RETRY", "STOP"),  # P5
+        ("LLM_TASK_OUTPUT_INCOMPLETE", "RETRY", NOT_ASSESSED),  # model output
+        ("LLM_TASK_OUTPUT_UNLISTED", "RETRY", NOT_ASSESSED),
+        ("SOURCE_USFM_PARSER_ERROR", NOT_ASSESSED, NOT_ASSESSED),  # source text
+        ("SCOPE_ABSENT_FROM_SOURCE", NOT_ASSESSED, NOT_ASSESSED),
+        ("PROJECT_BOOK_FILE_MISSING", NOT_ASSESSED, NOT_ASSESSED),
+    ],
+)
+def test_former_generic_raises_follow_their_own_codes(code: str, first: str, at_cap: str) -> None:
+    """Step 3 (RS-13): Run-path raises that used VALIDATION_ERROR and the like now follow their own catalog entry."""
+    entry = stop_entry(code)
+    assert entry.known and code not in exception_reports.GENERIC_CODES
+    disposition = classify_exception(ValidationError("x", code=code))[0]
+    assert unit_failure_action(code, disposition, 1) == first
+    assert unit_failure_action(code, disposition, 3) == at_cap
+
+
+def test_unrelated_former_generic_failures_no_longer_share_a_circuit_breaker_bucket() -> None:
+    """RS-13: two unrelated units sealed NOT_ASSESSED no longer stop the Run on a third, unrelated failure."""
+    prior = ["LLM_TASK_OUTPUT_INCOMPLETE", "LLM_TASK_OUTPUT_INCOMPLETE"]
+    assert unit_failure_action("LLM_TASK_OUTPUT_UNLISTED", "TASK_OUTPUT_REJECTED", 1, prior_not_assessed_codes=prior) == "RETRY"
+
+
+def test_generic_codes_have_a_generic_cause() -> None:
+    """The fallback entries do not describe one specific condition the Operator may not have."""
+    for code in ("VALIDATION_ERROR", "CONFIGURATION_ERROR", "MEMORY_GOVERNANCE_ERROR"):
+        assert "without a specific code" in stop_entry(code).cause, code
+
+
+# Run-path functions whose raises have their own codes (None: the whole module). Model-output validators
+# are left out on purpose: ``provider_output_contract`` re-codes their generic raises as output defects.
+_RECODED_RUN_PATHS: dict[str, frozenset[str] | None] = {
+    "act_submit.py": frozenset({"_load_control", "verify_sealed_submission"}),
+    "act_aggregation.py": frozenset({"aggregate_act_plan"}),
+    "plan_continuation.py": None,
+    "consolidation.py": None,
+    "stc_reporting.py": None,
+    "report_authority.py": None,
+    "act_common.py": frozenset(
+        {
+            "load_skill_registry",
+            "_assert_project_scope",
+            "_assert_enabled",
+            "_one_book_file",
+            "_select_ol_project",
+            "_validate_task_projects",
+            "_resolve_bic_lexical_donor",
+            "_ensure_task_context",
+            "_load_predecessor",
+        }
+    ),
+    "act_evidence.py": frozenset({"_scope_units", "_bounded_sfm_packet", "_write_reference_inventory_usj_packet"}),
+    "work_units.py": frozenset({"_validate_records", "records_from_project_result", "validate_exact_primary_coverage"}),
+    "jobs.py": frozenset({"_load_job_metadata", "_run_location", "_resolve_run_artifact", "load_run", "_update_run_for_job"}),
+    "menu.py": frozenset({"_create_task", "_task_action", "_bic_partitioned_step", "_continue_saw_plan"}),
+}
+_GENERIC_ERROR_CLASSES = {
+    "SageError",
+    "ValidationError",
+    "ConfigurationError",
+    "TransactionError",
+    "GenerationError",
+    "MemoryGovernanceError",
+}
+
+
+def test_run_path_raises_name_their_own_code() -> None:
+    """No raise in a recoded Run path falls back to a generic base code again."""
+    import ast
+
+    source_root = ROOT / "src" / "sage"
+    codeless: list[str] = []
+    for name, functions in _RECODED_RUN_PATHS.items():
+        tree = ast.parse((source_root / name).read_text(encoding="utf-8"))
+        scopes = (
+            [tree]
+            if functions is None
+            else [
+                node
+                for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in functions
+            ]
+        )
+        if functions is not None:
+            assert {node.name for node in scopes} == set(functions), name
+        for scope in scopes:
+            for node in ast.walk(scope):
+                if not (isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)):
+                    continue
+                func = node.exc.func
+                called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+                if called in _GENERIC_ERROR_CLASSES and not any(k.arg == "code" for k in node.exc.keywords):
+                    codeless.append(f"{name}:{node.lineno}")
+    assert codeless == []

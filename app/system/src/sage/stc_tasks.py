@@ -138,18 +138,27 @@ def _create_stc_task(
     # STC maintenance boundary: controller identity and validation stay outside model evidence;
     # only bounded WIP+OL SFM and their complete canonical profiles are routed to the provider.
     if grammar_override_id:
-        raise ValidationError("STC does not accept ad-hoc grammar-profile overrides; recreate the Job profile binding instead")
+        raise ValidationError(
+            "STC does not accept ad-hoc grammar-profile overrides; recreate the Job profile binding instead",
+            code="TASK_CREATE_CONTRACT_INVALID",
+        )
     output = config.project(output_project_id)
     _assert_enabled(output, "STC WIP")
     _assert_project_scope(output, scope, "STC WIP")
     if "WIP" not in output.scope.roles or output.content_state != "UNDER_REVIEW":
-        raise ValidationError(f"STC requires an UNDER_REVIEW WIP Project: {output.project_id}")
+        raise ValidationError(
+            f"STC requires an UNDER_REVIEW WIP Project: {output.project_id}",
+            code="PROJECT_READINESS_CHANGED",
+        )
     ol_role, ol_project = _select_ol_project(config, scope, required=True, workflow=workflow, job_id=job_id)
     assert ol_project is not None
     family = stc_authority_family(scope.book)
     expected_role = "ORIGINAL_LANGUAGE_GREEK" if family == "GRK" else "ORIGINAL_LANGUAGE_HEBREW"
     if ol_role != expected_role:
-        raise ValidationError("STC testament routing differs from the selected primary OL authority", code="STC_OL_AUTHORITY_MISMATCH")
+        raise ValidationError(
+            "STC testament routing differs from the selected primary OL authority",
+            code="STC_OL_AUTHORITY_MISMATCH",
+        )
     compiled = _assert_initialized_and_ready(
         config,
         workflow,

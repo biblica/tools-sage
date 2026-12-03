@@ -201,12 +201,12 @@ def _vrs_provenance_reference(
 def _safe_task_output(task_root: Path, value: str) -> Path:
     """Resolve one fixed task output without allowing path traversal."""
     if not _SAFE_OUTPUT_RE.fullmatch(value):
-        raise ValidationError(f"Unsafe ACT output path: {value}")
+        raise ValidationError(f"Unsafe ACT output path: {value}", code="EXTERNAL_PATH_ESCAPE")
     path = (task_root / value).resolve()
     try:
         path.relative_to((task_root / "output").resolve())
     except ValueError as exc:
-        raise ValidationError(f"ACT output path escapes output/: {value}") from exc
+        raise ValidationError(f"ACT output path escapes output/: {value}", code="EXTERNAL_PATH_ESCAPE") from exc
     return path
 
 
@@ -216,11 +216,14 @@ def load_skill_registry(root: Path) -> dict[tuple[str, str], SkillBinding]:
     raw = load_json(path)
     items = raw.get("skills")
     if not isinstance(items, dict) or not items:
-        raise ConfigurationError("system/config/skills.json must contain a non-empty skills mapping")
+        raise ConfigurationError(
+            "system/config/skills.json must contain a non-empty skills mapping",
+            code="SKILL_REGISTRY_INVALID",
+        )
     result: dict[tuple[str, str], SkillBinding] = {}
     for skill_id, raw_item in items.items():
         if not isinstance(skill_id, str) or not skill_id.strip():
-            raise ConfigurationError("Skill registry keys must be non-empty strings")
+            raise ConfigurationError("Skill registry keys must be non-empty strings", code="SKILL_REGISTRY_INVALID")
         item = require_mapping(raw_item, f"skills[{skill_id!r}]")
         skill_id = skill_id.strip()
         workflow = require_string(item.get("workflow"), f"skills[{skill_id!r}].workflow").lower()
@@ -228,24 +231,36 @@ def load_skill_registry(root: Path) -> dict[tuple[str, str], SkillBinding]:
         file_value = require_string(item.get("file"), f"skills[{skill_id!r}].file")
         skill_path = (root / file_value).resolve()
         if Path(file_value).suffix.lower() != ".md":
-            raise ConfigurationError(f"Skill file must include its .md extension: {file_value}")
+            raise ConfigurationError(
+                f"Skill file must include its .md extension: {file_value}",
+                code="SKILL_REGISTRY_INVALID",
+            )
         try:
             skill_path.relative_to(root.resolve())
         except ValueError as exc:
-            raise ConfigurationError(f"Skill file escapes the workspace: {file_value}") from exc
+            raise ConfigurationError(
+                f"Skill file escapes the workspace: {file_value}",
+                code="SKILL_REGISTRY_INVALID",
+            ) from exc
         if not skill_path.is_file():
-            raise ConfigurationError(f"Registered Skill file is missing: {file_value}")
+            raise ConfigurationError(f"Registered Skill file is missing: {file_value}", code="SKILL_REGISTRY_INVALID")
         if workflow not in ACT_OPERATIONS or operation not in ACT_OPERATIONS[workflow]:
             raise ConfigurationError(
-                f"Skill {skill_id} has unsupported operation {workflow}/{operation}"
+                f"Skill {skill_id} has unsupported operation {workflow}/{operation}", code="SKILL_REGISTRY_INVALID"
             )
         key = (workflow, operation)
         if key in result:
-            raise ConfigurationError(f"Duplicate Skill binding for {workflow}/{operation}")
+            raise ConfigurationError(
+                f"Duplicate Skill binding for {workflow}/{operation}",
+                code="SKILL_REGISTRY_INVALID",
+            )
         shared_references: list[Path] = []
         shared_items = item.get("shared_references", [])
         if not isinstance(shared_items, list):
-            raise ConfigurationError(f"Skill {skill_id} shared_references must be a list")
+            raise ConfigurationError(
+                f"Skill {skill_id} shared_references must be a list",
+                code="SKILL_REGISTRY_INVALID",
+            )
         for shared_item in shared_items:
             shared_item = require_mapping(shared_item, f"Skill {skill_id} shared reference")
             shared_path = (root / require_string(shared_item.get("file"), "shared reference file")).resolve()
@@ -253,11 +268,20 @@ def load_skill_registry(root: Path) -> dict[tuple[str, str], SkillBinding]:
                 shared_path.relative_to(root.resolve())
                 shared_path.relative_to((root / "system/skills/global/references").resolve())
             except ValueError as exc:
-                raise ConfigurationError(f"Skill {skill_id} shared reference escapes global references") from exc
+                raise ConfigurationError(
+                    f"Skill {skill_id} shared reference escapes global references",
+                    code="SKILL_REGISTRY_INVALID",
+                ) from exc
             if not shared_path.is_file() or sha256_file(shared_path) != shared_item.get("sha256"):
-                raise ConfigurationError(f"Skill {skill_id} shared reference is missing or its hash does not match")
+                raise ConfigurationError(
+                    f"Skill {skill_id} shared reference is missing or its hash does not match",
+                    code="SKILL_REGISTRY_INVALID",
+                )
             if shared_path in shared_references:
-                raise ConfigurationError(f"Skill {skill_id} contains a duplicate shared reference")
+                raise ConfigurationError(
+                    f"Skill {skill_id} contains a duplicate shared reference",
+                    code="SKILL_REGISTRY_INVALID",
+                )
             shared_references.append(shared_path)
         binding = SkillBinding(
             skill_id=skill_id,
@@ -288,16 +312,22 @@ def load_skill_registry(root: Path) -> dict[tuple[str, str], SkillBinding]:
             binding.original_file.relative_to(root.resolve())
         except ValueError as exc:
             raise ConfigurationError(
-                f"Skill {skill_id} original_file escapes the workspace"
+                f"Skill {skill_id} original_file escapes the workspace", code="SKILL_REGISTRY_INVALID"
             ) from exc
         if not binding.original_file.is_file():
             raise ConfigurationError(
-                f"Skill {skill_id} original_file is missing: {binding.original_file}"
+                f"Skill {skill_id} original_file is missing: {binding.original_file}", code="SKILL_REGISTRY_INVALID"
             )
         if sha256_file(binding.original_file) != binding.original_sha256:
-            raise ConfigurationError(f"Skill {skill_id} original source hash does not match")
+            raise ConfigurationError(
+                f"Skill {skill_id} original source hash does not match",
+                code="SKILL_REGISTRY_INVALID",
+            )
         if sha256_file(binding.path) != binding.adapted_sha256:
-            raise ConfigurationError(f"Skill {skill_id} adapted Skill hash does not match")
+            raise ConfigurationError(
+                f"Skill {skill_id} adapted Skill hash does not match",
+                code="SKILL_REGISTRY_INVALID",
+            )
         routed_texts = _skill_files(binding)
         forbidden_contracts = {
             "system/tools/bic.py": "obsolete BIC script command",
@@ -315,14 +345,19 @@ def load_skill_registry(root: Path) -> dict[tuple[str, str], SkillBinding]:
             for token, label in forbidden_contracts.items():
                 if token in text:
                     raise ConfigurationError(
-                        f"Skill {skill_id} contains {label} in routed file {routed_path.name}"
+                        f"Skill {skill_id} contains {label} in routed file {routed_path.name}",
+                        code="SKILL_REGISTRY_INVALID",
                     )
             if "preflight.json" in text and "saw-preflight.json" not in text:
                 raise ConfigurationError(
-                    f"Skill {skill_id} uses non-canonical preflight.json in {routed_path.name}"
+                    f"Skill {skill_id} uses non-canonical preflight.json in {routed_path.name}",
+                    code="SKILL_REGISTRY_INVALID",
                 )
         if binding.qualification_status != "VALIDATED":
-            raise ConfigurationError(f"Skill {skill_id} qualification_status is not VALIDATED")
+            raise ConfigurationError(
+                f"Skill {skill_id} qualification_status is not VALIDATED",
+                code="SKILL_REGISTRY_INVALID",
+            )
         result[key] = binding
 
     # Persisted SAW Jobs use the current owning contracts, not duplicate Skills.
@@ -337,7 +372,7 @@ def load_skill_registry(root: Path) -> dict[tuple[str, str], SkillBinding]:
     } - set(result)
     if missing:
         formatted = ", ".join(f"{workflow}/{operation}" for workflow, operation in sorted(missing))
-        raise ConfigurationError(f"Missing operation Skills: {formatted}")
+        raise ConfigurationError(f"Missing operation Skills: {formatted}", code="SKILL_REGISTRY_INVALID")
     return result
 
 
@@ -372,7 +407,10 @@ def _load_bic_protected_rewrite_contract(config: EcosystemConfig) -> dict[str, A
     )
     mirror_values = contract.get("mirror_files", []) or []
     if not isinstance(mirror_values, list) or any(not isinstance(item, str) for item in mirror_values):
-        raise ConfigurationError("BIC protected rewrite contract.mirror_files must be a list")
+        raise ConfigurationError(
+            "BIC protected rewrite contract.mirror_files must be a list",
+            code="BIC_PROTECTED_CONTRACT_FILE_MISSING",
+        )
     file_values = [canonical_value, *mirror_values]
     verified_files: list[dict[str, str]] = []
     for value in file_values:
@@ -381,10 +419,13 @@ def _load_bic_protected_rewrite_contract(config: EcosystemConfig) -> dict[str, A
             path.relative_to(config.root.resolve())
         except ValueError as exc:
             raise ConfigurationError(
-                f"BIC protected rewrite contract path escapes the workspace: {value}"
+                f"BIC protected rewrite contract path escapes the workspace: {value}", code="EXTERNAL_PATH_ESCAPE"
             ) from exc
         if not path.is_file():
-            raise ConfigurationError(f"BIC protected rewrite contract file is missing: {value}")
+            raise ConfigurationError(
+                f"BIC protected rewrite contract file is missing: {value}",
+                code="BIC_PROTECTED_CONTRACT_FILE_MISSING",
+            )
         actual_sha256 = sha256_file(path)
         if actual_sha256 != expected_sha256:
             raise ConfigurationError(
@@ -424,11 +465,13 @@ def _load_bic_protected_verb_selection_contract(config: EcosystemConfig) -> dict
         path.relative_to(config.root.resolve())
     except ValueError as exc:
         raise ConfigurationError(
-            f"BIC protected verb-selection contract path escapes the workspace: {canonical_value}"
+            f"BIC protected verb-selection contract path escapes the workspace: {canonical_value}",
+            code="EXTERNAL_PATH_ESCAPE",
         ) from exc
     if not path.is_file():
         raise ConfigurationError(
-            f"BIC protected verb-selection contract file is missing: {canonical_value}"
+            f"BIC protected verb-selection contract file is missing: {canonical_value}",
+            code="BIC_PROTECTED_CONTRACT_FILE_MISSING",
         )
     actual_sha256 = sha256_file(path)
     if actual_sha256 != expected_sha256:
@@ -450,16 +493,17 @@ def _assert_project_scope(project: ProjectSpec, scope: AnalysisScope, label: str
     books = set(resolve_expected_books(project.scope))
     if scope.book not in books:
         raise ValidationError(
-            f"{label} project {project.project_id} does not authorize book {scope.book}"
+            f"{label} project {project.project_id} does not authorize book {scope.book}",
+            code="PROJECT_READINESS_CHANGED",
         )
 
 
 def _assert_enabled(project: ProjectSpec, label: str) -> None:
     """Require the selected project to be enabled before task evidence is routed."""
     if not project.enabled:
-        raise ValidationError(f"{label} project is disabled: {project.project_id}")
+        raise ValidationError(f"{label} project is disabled: {project.project_id}", code="PROJECT_READINESS_CHANGED")
     if not project.path.is_dir():
-        raise ValidationError(f"{label} project folder is missing: {project.path}")
+        raise ValidationError(f"{label} project folder is missing: {project.path}", code="PROJECT_READINESS_CHANGED")
 
 
 def _one_book_file(project: ProjectSpec, book: str, *, optional: bool = False) -> Path | None:
@@ -469,7 +513,7 @@ def _one_book_file(project: ProjectSpec, book: str, *, optional: bool = False) -
         path = validate_external_file(path, roots=(project.path,), write=False)
     if path is None and not optional:
         raise ValidationError(
-            f"Project {project.project_id} has no USFM file for task book {book}"
+            f"Project {project.project_id} has no USFM file for task book {book}", code="PROJECT_BOOK_FILE_MISSING"
         )
     return path
 
@@ -490,7 +534,10 @@ def _select_ol_project(
         role = "ORIGINAL_LANGUAGE_HEBREW"
         binding_key = "original_language_hebrew"
     else:
-        raise ValidationError(f"Cannot determine original-language source for {scope.book}")
+        raise ValidationError(
+            f"Cannot determine original-language source for {scope.book}",
+            code="OL_SOURCE_UNAVAILABLE",
+        )
     project_id: str | None = None
     if job_id:
         job = _load_owning_job(config, job_id, workflow)
@@ -500,16 +547,19 @@ def _select_ol_project(
         project_id = profile.bindings.get(role)
     if not project_id:
         if required:
-            raise ValidationError(f"Job has no configured {role} binding")
+            raise ValidationError(f"Job has no configured {role} binding", code="OL_SOURCE_UNAVAILABLE")
         return role, None
     project = config.project(project_id)
     if role not in project.scope.roles:
         raise ValidationError(
-            f"Configured OL project {project.project_id} lacks required role {role}"
+            f"Configured OL project {project.project_id} lacks required role {role}", code="OL_SOURCE_UNAVAILABLE"
         )
     if not project.enabled or not project.path.is_dir() or project.content_state != "LOCKED":
         if required:
-            raise ValidationError(f"Configured OL project {project.project_id} is not usable")
+            raise ValidationError(
+                f"Configured OL project {project.project_id} is not usable",
+                code="OL_SOURCE_UNAVAILABLE",
+            )
         return role, None
     try:
         _assert_project_scope(project, scope, "Original-language")
@@ -557,23 +607,44 @@ def _validate_task_projects(
         _assert_project_scope(output, scope, output_label)
     _assert_project_scope(source, scope, source_label)
     if output.project_id == source.project_id:
-        raise ValidationError(f"{output_label} and {source_label} must be different projects")
+        raise ValidationError(
+            f"{output_label} and {source_label} must be different projects",
+            code="PROJECT_READINESS_CHANGED",
+        )
     if source.content_state != "LOCKED":
-        raise ValidationError(f"{source_label} {source.project_id} must be LOCKED")
+        raise ValidationError(f"{source_label} {source.project_id} must be LOCKED", code="PROJECT_READINESS_CHANGED")
     if workflow == "bic":
         if "GENERATED_TARGET" not in output.scope.roles:
-            raise ValidationError(f"BIC output {output.project_id} lacks GENERATED_TARGET role")
+            raise ValidationError(
+                f"BIC output {output.project_id} lacks GENERATED_TARGET role",
+                code="PROJECT_READINESS_CHANGED",
+            )
         if output.content_state != "UNDER_REVIEW":
-            raise ValidationError(f"BIC output {output.project_id} must be UNDER_REVIEW")
+            raise ValidationError(
+                f"BIC output {output.project_id} must be UNDER_REVIEW",
+                code="PROJECT_READINESS_CHANGED",
+            )
         if "CONTENT_SOURCE" not in source.scope.roles:
-            raise ValidationError(f"BIC source {source.project_id} lacks CONTENT_SOURCE role")
+            raise ValidationError(
+                f"BIC source {source.project_id} lacks CONTENT_SOURCE role",
+                code="PROJECT_READINESS_CHANGED",
+            )
     else:
         if "WIP" not in output.scope.roles:
-            raise ValidationError(f"{workflow.upper()} output {output.project_id} lacks WIP role")
+            raise ValidationError(
+                f"{workflow.upper()} output {output.project_id} lacks WIP role",
+                code="PROJECT_READINESS_CHANGED",
+            )
         if "REFERENCE" not in source.scope.roles:
-            raise ValidationError(f"{workflow.upper()} REFERENCE {source.project_id} lacks REFERENCE role")
+            raise ValidationError(
+                f"{workflow.upper()} REFERENCE {source.project_id} lacks REFERENCE role",
+                code="PROJECT_READINESS_CHANGED",
+            )
         if output.content_state != "UNDER_REVIEW":
-            raise ValidationError(f"{workflow.upper()} WIP {output.project_id} must be UNDER_REVIEW")
+            raise ValidationError(
+                f"{workflow.upper()} WIP {output.project_id} must be UNDER_REVIEW",
+                code="PROJECT_READINESS_CHANGED",
+            )
     ol_role, ol_project = _select_ol_project(
         config,
         scope,
@@ -597,16 +668,22 @@ def _resolve_bic_lexical_donor(
         profile = load_workflow_profile(config, config.workflow("bic"))
         donor_project_id = profile.bindings.get("LEXICAL_DONOR")
     if not donor_project_id:
-        raise ValidationError("BIC requires one LEXICAL_DONOR binding")
+        raise ValidationError("BIC requires one LEXICAL_DONOR binding", code="PROJECT_READINESS_CHANGED")
     donor = config.project(donor_project_id)
     _assert_enabled(donor, "Lexical donor")
     _assert_project_scope(donor, scope, "Lexical donor")
     if "LEXICAL_DONOR" not in donor.scope.roles:
-        raise ValidationError(f"BIC donor {donor.project_id} lacks LEXICAL_DONOR role")
+        raise ValidationError(
+            f"BIC donor {donor.project_id} lacks LEXICAL_DONOR role",
+            code="PROJECT_READINESS_CHANGED",
+        )
     if donor.content_state != "LOCKED":
-        raise ValidationError(f"BIC donor {donor.project_id} must be LOCKED")
+        raise ValidationError(f"BIC donor {donor.project_id} must be LOCKED", code="PROJECT_READINESS_CHANGED")
     if donor.project_id in {output.project_id, source.project_id}:
-        raise ValidationError("BIC SOURCE, DONOR, and TARGET must be three distinct projects")
+        raise ValidationError(
+            "BIC SOURCE, DONOR, and TARGET must be three distinct projects",
+            code="PROJECT_READINESS_CHANGED",
+        )
     if donor.language_code != output.language_code:
         raise ValidationError(
             f"BIC DONOR language {donor.language_code} must match TARGET language {output.language_code}",
@@ -784,11 +861,12 @@ def _ensure_task_context(
 ) -> tuple[str, str, str | None]:
     """Require one persisted Job and Run for every governed task."""
     if bool(job_id) != bool(run_id):
-        raise ValidationError("job_id and run_id must be supplied together")
+        raise ValidationError("job_id and run_id must be supplied together", code="TASK_CREATE_CONTRACT_INVALID")
     source_id = str(contemporary_source_id or "").strip() or None
     if source_id is None and not (is_analysis_workflow(workflow) and operation == "stc"):
         raise ValidationError(
-            f"{workflow.upper()} {operation.upper()} requires a source/reference Project"
+            f"{workflow.upper()} {operation.upper()} requires a source/reference Project",
+            code="TASK_CREATE_CONTRACT_INVALID",
         )
     store = JobStore(config.root, config.settings_path)
     if not job_id and workflow == "rtc":
@@ -804,7 +882,10 @@ def _ensure_task_context(
             assert source_id is not None
             donor_id = lexical_donor_id or profile.bindings.get("LEXICAL_DONOR")
             if not donor_id:
-                raise ValidationError("BIC task context requires one lexical DONOR")
+                raise ValidationError(
+                    "BIC task context requires one lexical DONOR",
+                    code="TASK_CREATE_CONTRACT_INVALID",
+                )
             project_id = default_job_name(
                 "bic", output_project_id, source_id, donor_id
             )
@@ -894,17 +975,17 @@ def _ensure_task_context(
     job = _load_owning_job(config, job_id, workflow)
     run = store.load_run(job, run_id)
     if job.status != "ACTIVE":
-        raise ValidationError(f"Job {job.job_id} is not ACTIVE")
+        raise ValidationError(f"Job {job.job_id} is not ACTIVE", code="JOB_NOT_ACTIVE")
     if not scripture_scopes_equal(run.scope, scope.label(), workflow=workflow, operation=run.operation):
         run_scope = validate_scripture_scope(run.scope, workflow=workflow, operation=run.operation)
         # A partitioned BIC Run creates REWRITE and SELF-CHECK per work unit; each still needs the committed
         # INSPECT of exactly that unit scope, which only the partition plan creates.
         bic_unit_stage = workflow == "bic" and operation in {"rewrite", "self_check"}
         if not ((allow_run_subscope or bic_unit_stage) and _scope_is_contained(run_scope, scope)):
-            raise ValidationError("Task scope does not match the owning Run scope")
+            raise ValidationError("Task scope does not match the owning Run scope", code="TASK_RUN_CONTEXT_MISMATCH")
     if workflow == "bic":
         if run.operation != "bic":
-            raise ValidationError("BIC tasks must belong to one BIC Run")
+            raise ValidationError("BIC tasks must belong to one BIC Run", code="TASK_RUN_CONTEXT_MISMATCH")
         expected = {
             "content_source": source_id,
             "generated_target": output_project_id,
@@ -915,15 +996,19 @@ def _ensure_task_context(
     else:
         if run.operation != operation:
             raise ValidationError(
-                f"{_analysis_identity(workflow)} task operation {operation} does not match Run operation {run.operation}"
+                f"{_analysis_identity(workflow)} task operation {operation} does not match Run operation {run.operation}",
+                code="TASK_RUN_CONTEXT_MISMATCH",
             )
         expected = {"wip": output_project_id}
         if operation != "stc":
             expected["reference"] = source_id
         if run.focus != focus:
-            raise ValidationError("Analysis task focus does not match the owning Run")
+            raise ValidationError("Analysis task focus does not match the owning Run", code="TASK_RUN_CONTEXT_MISMATCH")
         if run.check_type != check_type:
-            raise ValidationError("Analysis task check type does not match the owning Run")
+            raise ValidationError(
+                "Analysis task check type does not match the owning Run",
+                code="TASK_RUN_CONTEXT_MISMATCH",
+            )
     mismatches = {
         key: {"job": job.bindings.get(key), "task": value}
         for key, value in expected.items()
@@ -945,9 +1030,9 @@ def _load_list(path: Path) -> list[dict[str, Any]]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid governed list {path}: {exc}") from exc
+        raise ValidationError(f"Invalid governed list {path}: {exc}", code="GOVERNED_LIST_INVALID") from exc
     if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
-        raise ValidationError(f"Governed list must contain JSON objects: {path}")
+        raise ValidationError(f"Governed list must contain JSON objects: {path}", code="GOVERNED_LIST_INVALID")
     return [dict(row) for row in value]
 
 
@@ -995,44 +1080,75 @@ def _load_predecessor(
     scope: str,
 ) -> dict[str, Any]:
     """Load and validate the immutable predecessor task required by a chained BIC operation."""
+    # Every refusal here is BIC_SELF_CHECK_PREDECESSOR_INVALID (Run stop catalog, Proceed P2: skip the unit).
     if not predecessor_task:
-        raise ValidationError("BIC SELF-CHECK requires --predecessor-task for a validated REWRITE task")
+        raise ValidationError(
+            "BIC SELF-CHECK requires --predecessor-task for a validated REWRITE task",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     path = Path(predecessor_task)
     if not path.is_absolute():
         path = (config.root / path).resolve()
     try:
         path.relative_to(config.workflow("bic").output_root.resolve())
     except ValueError as exc:
-        raise ValidationError("SELF-CHECK predecessor must be inside the BIC output root") from exc
+        raise ValidationError(
+            "SELF-CHECK predecessor must be inside the BIC output root",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        ) from exc
     submission_path = path.parent / "validation" / "submission.json"
     if not submission_path.is_file():
-        raise ValidationError("SELF-CHECK predecessor has not been submitted and validated")
+        raise ValidationError(
+            "SELF-CHECK predecessor has not been submitted and validated",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     submission = json.loads(submission_path.read_text(encoding="utf-8"))
     accepted_statuses = {"STAGED_VALIDATED", "STAGED_VALIDATED_WITH_CHALLENGES"}
     if submission.get("status") not in accepted_statuses or submission.get("operation") != "rewrite":
         raise ValidationError(
-            "SELF-CHECK predecessor must be a validated BIC REWRITE task"
+            "SELF-CHECK predecessor must be a validated BIC REWRITE task", code="BIC_SELF_CHECK_PREDECESSOR_INVALID"
         )
     if submission.get("output_project") != output_project:
-        raise ValidationError("SELF-CHECK predecessor output project differs from this task")
+        raise ValidationError(
+            "SELF-CHECK predecessor output project differs from this task",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     if submission.get("contemporary_source") != contemporary_source:
-        raise ValidationError("SELF-CHECK predecessor SOURCE differs from this task")
+        raise ValidationError(
+            "SELF-CHECK predecessor SOURCE differs from this task",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     if submission.get("lexical_donor") != lexical_donor:
-        raise ValidationError("SELF-CHECK predecessor DONOR differs from this task")
+        raise ValidationError(
+            "SELF-CHECK predecessor DONOR differs from this task",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     if submission.get("scope") != scope:
-        raise ValidationError("SELF-CHECK predecessor scope differs from this task")
+        raise ValidationError(
+            "SELF-CHECK predecessor scope differs from this task",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     challenge_path = path.parent / "validation" / "translation-challenge-ledger.json"
     if not challenge_path.is_file():
         challenge_path = path.parent / "validation" / "normalized-translation-challenges.json"
     rewrite_path = path.parent / "output" / "rewrite.usfm"
     if not rewrite_path.is_file():
-        raise ValidationError("SELF-CHECK predecessor rewrite.usfm is missing")
+        raise ValidationError(
+            "SELF-CHECK predecessor rewrite.usfm is missing",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     try:
         predecessor_manifest = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid predecessor manifest: {path}: {exc}") from exc
+        raise ValidationError(
+            f"Invalid predecessor manifest: {path}: {exc}",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        ) from exc
     if not isinstance(predecessor_manifest, dict):
-        raise ValidationError("SELF-CHECK predecessor manifest must be a JSON object")
+        raise ValidationError(
+            "SELF-CHECK predecessor manifest must be a JSON object",
+            code="BIC_SELF_CHECK_PREDECESSOR_INVALID",
+        )
     predecessor_fingerprints = dict(predecessor_manifest.get("resource_fingerprints", {}))
     cohort_sha256 = str(predecessor_fingerprints.get("bic.evidence_cohort", ""))
     if not cohort_sha256:
@@ -1629,9 +1745,9 @@ def _scope_for_case_atoms(atoms: Sequence[VerseRef]) -> ScriptureScope:
     """Return the smallest contiguous authorization scope containing one OL case."""
     ordered = sorted(set(atoms))
     if not ordered:
-        raise ValidationError("Selective OL case has no Scripture coordinates")
+        raise ValidationError("Selective OL case has no Scripture coordinates", code="TASK_CREATE_CONTRACT_INVALID")
     if any(ref.book != ordered[0].book for ref in ordered):
-        raise ValidationError("Selective OL case cannot cross Scripture books")
+        raise ValidationError("Selective OL case cannot cross Scripture books", code="TASK_CREATE_CONTRACT_INVALID")
     first = ordered[0]
     last = ordered[-1]
     return ScriptureScope(

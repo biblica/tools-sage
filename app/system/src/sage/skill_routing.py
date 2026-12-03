@@ -40,7 +40,10 @@ def skill_contract_sha256(skill: Mapping[str, Any]) -> str:
         not isinstance(item, dict) or not item.get("file") or not item.get("sha256")
         for item in shared
     ):
-        raise ConfigurationError("Skill shared_references must contain pinned file records")
+        raise ConfigurationError(
+            "Skill shared_references must contain pinned file records",
+            code="SKILL_REGISTRY_INVALID",
+        )
     return _canonical_sha256({
         "adapted_sha256": adapted,
         "shared_references": [
@@ -131,9 +134,15 @@ def _load_object(path: Path) -> dict[str, Any] | None:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid model qualification evidence: {path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Invalid model qualification evidence: {path}: {exc}",
+            code="QUALIFICATION_EVIDENCE_INVALID",
+        ) from exc
     if not isinstance(value, dict):
-        raise ConfigurationError(f"Model qualification evidence must be an object: {path}")
+        raise ConfigurationError(
+            f"Model qualification evidence must be an object: {path}",
+            code="QUALIFICATION_EVIDENCE_INVALID",
+        )
     return value
 
 
@@ -159,7 +168,10 @@ class LocalQualificationEvidenceRepository:
         if seed is not None:
             raw_routes = seed.get("routes")
             if not isinstance(raw_routes, list):
-                raise ConfigurationError("model-qualification-seeds.json routes must be a list")
+                raise ConfigurationError(
+                    "model-qualification-seeds.json routes must be a list",
+                    code="QUALIFICATION_EVIDENCE_INVALID",
+                )
             rows.extend(dict(item) for item in raw_routes if isinstance(item, dict))
 
         receipt_root = storage_layout(root).state_root / "model-qualification"
@@ -194,7 +206,10 @@ def _skill_identity(root: Path, skill_id: str) -> tuple[str, dict[str, Any], dic
     try:
         registry = json.loads(registry_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid SAGE Skill registry: {registry_path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Invalid SAGE Skill registry: {registry_path}: {exc}",
+            code="SKILL_REGISTRY_INVALID",
+        ) from exc
     skill = (registry.get("skills") or {}).get(skill_id) if isinstance(registry, dict) else None
     if not isinstance(skill, dict) or not str(skill.get("adapted_sha256") or ""):
         raise ValidationError(
@@ -502,7 +517,10 @@ def _provisional_selection(value: Mapping[str, Any]) -> dict[str, str]:
     result = {field: str(value.get(field) or "").strip() for field in required}
     missing = [field for field, item in result.items() if not item]
     if missing:
-        raise ConfigurationError("Provisional default selection is missing: " + ", ".join(missing))
+        raise ConfigurationError(
+            "Provisional default selection is missing: " + ", ".join(missing),
+            code="ROUTING_OVERRIDE_INVALID",
+        )
     return result
 
 
@@ -514,11 +532,20 @@ def load_provisional_override(root: Path) -> dict[str, Any] | None:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid model provisional override: {path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Invalid model provisional override: {path}: {exc}",
+            code="ROUTING_OVERRIDE_INVALID",
+        ) from exc
     if not isinstance(value, dict) or value.get("schema_version") != "1.0":
-        raise ConfigurationError("Model provisional override must use schema_version 1.0")
+        raise ConfigurationError(
+            "Model provisional override must use schema_version 1.0",
+            code="ROUTING_OVERRIDE_INVALID",
+        )
     if value.get("routing_mode") != "PROVISIONAL_OVERRIDE":
-        raise ConfigurationError("Model provisional override routing_mode must be PROVISIONAL_OVERRIDE")
+        raise ConfigurationError(
+            "Model provisional override routing_mode must be PROVISIONAL_OVERRIDE",
+            code="ROUTING_OVERRIDE_INVALID",
+        )
     value["selection"] = _provisional_selection(value.get("selection") or {})
     return value
 

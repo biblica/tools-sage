@@ -89,7 +89,7 @@ def task_evidence_policy(workflow: str) -> dict[str, Any]:
     """Return the immutable evidence/competence contract embedded in each governed task."""
     normalized = workflow.strip().lower()
     if normalized not in {"bic", "rtc", "stc", "nca", "saw"}:
-        raise ValidationError(f"Unsupported evidence-policy workflow: {workflow}")
+        raise ValidationError(f"Unsupported evidence-policy workflow: {workflow}", code="TASK_CREATE_CONTRACT_INVALID")
     authority = (
         {
             "SOURCE": "sole BIC content/translation authority",

@@ -81,7 +81,10 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
     ol_authority = str(plan.get("primary_ol_authority") or "").strip()
     family = str(plan.get("authority_family") or "").strip().upper()
     if not output_project or not ol_authority or family not in {"GRK", "HEB"}:
-        raise ValidationError("STC aggregate plan lacks governed WIP/primary-OL identity", code="STC_WORK_UNIT_PLAN_INVALID")
+        raise ValidationError(
+            "STC aggregate plan lacks governed WIP/primary-OL identity",
+            code="STC_WORK_UNIT_PLAN_INVALID",
+        )
     # Seal one planner lineage across every child before accepting terminal results.
     stc_planner_version = str(
         plan.get("stc_planner_version") or LEGACY_STC_PLANNER_VERSION
@@ -108,7 +111,10 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
         unit_id = str(unit.get("unit_id") or "").strip()
         task_id = str(unit.get("task_id") or "").strip()
         if not unit_id or unit_id in seen_units or (task_id and task_id in seen_tasks):
-            raise ValidationError("Duplicate or missing STC work-unit/result identity", code="DUPLICATE_WORK_UNIT_RESULT")
+            raise ValidationError(
+                "Duplicate or missing STC work-unit/result identity",
+                code="DUPLICATE_WORK_UNIT_RESULT",
+            )
         seen_units.add(unit_id)
         if task_id:
             seen_tasks.add(task_id)
@@ -124,7 +130,10 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
             )
         planned_fingerprint = str(unit.get("task_fingerprint") or "")
         if planned_fingerprint and str(manifest.get("task_fingerprint") or "") != planned_fingerprint:
-            raise ValidationError("STC work-unit task fingerprint differs from immutable plan", code="RESULT_COVERAGE_DRIFT")
+            raise ValidationError(
+                "STC work-unit task fingerprint differs from immutable plan",
+                code="RESULT_COVERAGE_DRIFT",
+            )
         validation_root = manifest_path.parent / "validation"
         submission_path = validation_root / "submission.json"
         normalized_path = validation_root / "normalized-findings.json"
@@ -160,7 +169,10 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
             raise ValidationError("STC work unit lacks resource fingerprints", code="RESULT_COVERAGE_DRIFT")
         current_lineage = {key: str(fingerprints[key]) for key in expected_lineage_keys if key in fingerprints}
         if set(current_lineage) != expected_lineage_keys:
-            raise ValidationError("STC work unit lacks WIP/PRIMARY-OL lineage fingerprints", code="RESULT_COVERAGE_DRIFT")
+            raise ValidationError(
+                "STC work unit lacks WIP/PRIMARY-OL lineage fingerprints",
+                code="RESULT_COVERAGE_DRIFT",
+            )
         if lineage is None:
             lineage = current_lineage
         elif current_lineage != lineage:
@@ -289,14 +301,20 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
     try:
         plan = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid ACT aggregate plan: {exc}") from exc
+        raise ValidationError(f"Invalid ACT aggregate plan: {exc}", code="RUN_PLAN_STATE_INVALID") from exc
     workflow = str(plan.get("workflow") or "").strip().lower()
     if not is_analysis_workflow(workflow):
-        raise ValidationError("Only RTC/STC or sealed legacy SAW plans can be aggregated")
+        raise ValidationError(
+            "Only RTC/STC or sealed legacy SAW plans can be aggregated",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     if not plan_is_governed(config.workflow(workflow), path):
-        raise ValidationError("Analysis aggregate plan must be inside its governed plans directory")
+        raise ValidationError(
+            "Analysis aggregate plan must be inside its governed plans directory",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     if plan.get("status") != "PARTITIONED":
-        raise ValidationError("Only PARTITIONED analysis plans can be aggregated")
+        raise ValidationError("Only PARTITIONED analysis plans can be aggregated", code="RUN_PLAN_STATE_INVALID")
     if str(plan.get("operation") or "").lower() == "stc":
         return _aggregate_stc_plan(config, path, plan)
     raw_expected = [str(value) for value in plan.get("expected_references", [])]
@@ -416,19 +434,25 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
             )
         submission = json.loads(submission_path.read_text(encoding="utf-8"))
         if submission.get("status") != "FINALIZED":
-            raise ValidationError(f"Work unit {unit.get('unit_id')} is not FINALIZED")
+            raise ValidationError(f"Work unit {unit.get('unit_id')} is not FINALIZED", code="WORK_UNIT_NOT_FINALIZED")
         normalized = json.loads(normalized_path.read_text(encoding="utf-8"))
         if str(normalized.get("job_id", "")) != str(plan.get("job_id", "")):
-            raise ValidationError("Aggregated work unit belongs to a different Job")
+            raise ValidationError("Aggregated work unit belongs to a different Job", code="AGGREGATE_LINEAGE_INVALID")
         if str(normalized.get("run_id", "")) != str(plan.get("run_id", "")):
-            raise ValidationError("Aggregated work unit belongs to a different Run")
+            raise ValidationError("Aggregated work unit belongs to a different Run", code="AGGREGATE_LINEAGE_INVALID")
         if str(normalized.get("output_project", "")) != str(plan.get("output_project", "")):
-            raise ValidationError("Aggregated work unit WIP resource differs from its plan")
+            raise ValidationError(
+                "Aggregated work unit WIP resource differs from its plan",
+                code="AGGREGATE_LINEAGE_INVALID",
+            )
         if str(normalized.get("contemporary_source", "")) != str(plan.get("contemporary_source", "")):
-            raise ValidationError("Aggregated work unit REFERENCE resource differs from its plan")
+            raise ValidationError(
+                "Aggregated work unit REFERENCE resource differs from its plan",
+                code="AGGREGATE_LINEAGE_INVALID",
+            )
         child_fingerprints = normalized.get("resource_fingerprints")
         if not isinstance(child_fingerprints, dict):
-            raise ValidationError("Aggregated work unit lacks resource fingerprints")
+            raise ValidationError("Aggregated work unit lacks resource fingerprints", code="AGGREGATE_LINEAGE_INVALID")
         required_lineage = {
             key: str(value)
             for key, value in child_fingerprints.items()
@@ -441,7 +465,10 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
             f"project.{plan['output_project']}",
             f"project.{plan['contemporary_source']}",
         }:
-            raise ValidationError("Aggregated work unit lacks WIP/REFERENCE lineage fingerprints")
+            raise ValidationError(
+                "Aggregated work unit lacks WIP/REFERENCE lineage fingerprints",
+                code="AGGREGATE_LINEAGE_INVALID",
+            )
         if lineage_fingerprints is None:
             lineage_fingerprints = required_lineage
             bindings = normalized.get("resource_bindings")
@@ -449,7 +476,10 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
             names = normalized.get("resource_display_names")
             lineage_display_names = dict(names) if isinstance(names, dict) else {}
         elif lineage_fingerprints != required_lineage:
-            raise ValidationError("Aggregated work-unit resource lineage is inconsistent")
+            raise ValidationError(
+                "Aggregated work-unit resource lineage is inconsistent",
+                code="AGGREGATE_LINEAGE_INVALID",
+            )
         normalized_for_globalization = {
             **normalized,
             "findings": [

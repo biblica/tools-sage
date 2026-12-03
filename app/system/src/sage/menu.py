@@ -3678,7 +3678,7 @@ class SageControlCenter:
             lambda: self.controller(project, arguments),
         )
         if not isinstance(result, dict):
-            raise ValidationError("Task creation returned no structured result")
+            raise ValidationError("Task creation returned no structured result", code="RUN_DRIVER_PROTOCOL_INVALID")
         if result.get("status") in {"PARTITIONED", "COMPOSITE"}:
             manifests = (
                 [str(item["manifest_path"]) for item in result.get("work_units", [])]
@@ -3868,7 +3868,7 @@ class SageControlCenter:
             except SageError as exc:
                 return self._handle_task_submission_failure(project, run, manifest_path, manifest, exc)
         if state == "MISSING":
-            raise ValidationError(f"Task manifest is missing: {manifest_path}")
+            raise ValidationError(f"Task manifest is missing: {manifest_path}", code="RUN_PLAN_STATE_INVALID")
         self.io.write(f"Task already submitted: {manifest.get('operation')} - {state}")
         return run, True
 
@@ -4466,7 +4466,7 @@ class SageControlCenter:
         plan = _json_file(self._manifest_path(run.plan_path or ""))
         units = plan.get("work_units", []) if isinstance(plan, dict) else []
         if not units:
-            raise ValidationError("Partitioned BIC run has no valid work units")
+            raise ValidationError("Partitioned BIC run has no valid work units", code="RUN_PLAN_STATE_INVALID")
         tasks = self._tasks_by_operation(run)
         for unit in units:
             inspect_path = self._manifest_path(str(unit["manifest_path"]))
@@ -4823,7 +4823,10 @@ class SageControlCenter:
         while True:
             result = self.controller(project, ["task", "continue", "--plan", str(run.plan_path)])
             if not isinstance(result, dict):
-                raise ValidationError(f"{project.tool.upper()} continuation returned no structured result")
+                raise ValidationError(
+                    f"{project.tool.upper()} continuation returned no structured result",
+                    code="RUN_DRIVER_PROTOCOL_INVALID",
+                )
             status = str(result.get("status"))
             if status == "NEXT_WORK_UNIT":
                 next_unit = dict(result["next_unit"])
@@ -4923,7 +4926,10 @@ class SageControlCenter:
                 )
                 self.io.pause()
                 return run
-            raise ValidationError(f"Unsupported {project.tool.upper()} continuation status: {status}")
+            raise ValidationError(
+                f"Unsupported {project.tool.upper()} continuation status: {status}",
+                code="RUN_DRIVER_PROTOCOL_INVALID",
+            )
 
     # ---------- Run dashboard/history ----------
 
@@ -8440,7 +8446,10 @@ class SageControlCenter:
                     finally: self.io.clear_status()
                     self.io.write(f"Paratext Projects root: {value.resolve()}")
                 elif choice in {"2","3"}:
-                    if not primary: raise ValidationError("Configure the Paratext Projects root first", code="PROJECT_ROOT_NOT_FOUND")
+                    raise ValidationError(
+                        "Configure the Paratext Projects root first",
+                        code="PROJECT_ROOT_NOT_FOUND",
+                    )
                     result=self._scan_projects(Path(primary), full=choice=="3")
                     row=catalog_summary(result)
                     self.io.write(
@@ -8711,7 +8720,11 @@ class SageControlCenter:
         if self.io.confirm("Bind and build a configured @GRK local project index too?", default=False):
             greek_project = active_ol_project_id(self.root, "GRK")
             if greek_project is None:
-                raise ValidationError("Configured @GRK resource is not READY", code="OL_RESOURCE_NOT_READY", next_action="Configure @GRK under Scripture Projects > Original-language resources.")
+                raise ValidationError(
+                    "Configured @GRK resource is not READY",
+                    code="OL_RESOURCE_NOT_READY",
+                    next_action="Configure @GRK under Scripture Projects > Original-language resources.",
+                )
             greek_language = self.io.text("Greek semantic language", default="grc")
             if not load_import_selection(config, greek_language):
                 raise ValidationError(

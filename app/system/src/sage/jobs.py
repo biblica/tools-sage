@@ -546,8 +546,11 @@ class JobStore:
         existing = [path for path in existing if path.is_file()]
         if len(existing) != 1:
             if not existing:
-                raise ConfigurationError(f"Job not found: {job_id}")
-            raise ConfigurationError(f"Job ID is ambiguous across workflow containers: {job_id}")
+                raise ConfigurationError(f"Job not found: {job_id}", code="JOB_STATE_INVALID")
+            raise ConfigurationError(
+                f"Job ID is ambiguous across workflow containers: {job_id}",
+                code="JOB_STATE_INVALID",
+            )
         path = existing[0]
         raw = load_yaml(path)
         required_fields = {
@@ -557,17 +560,21 @@ class JobStore:
         missing_fields = sorted(required_fields - set(raw))
         if missing_fields:
             raise ConfigurationError(
-                f"Job {path.parent.name} is missing required fields: {', '.join(missing_fields)}"
+                f"Job {path.parent.name} is missing required fields: {', '.join(missing_fields)}",
+                code="JOB_STATE_INVALID",
             )
         schema = require_string(raw.get("schema_version"), "job schema_version")
         if schema != JOB_SCHEMA_VERSION:
-            raise ConfigurationError(f"Unsupported Job schema {schema!r}; expected {JOB_SCHEMA_VERSION!r}")
+            raise ConfigurationError(
+                f"Unsupported Job schema {schema!r}; expected {JOB_SCHEMA_VERSION!r}",
+                code="JOB_STATE_INVALID",
+            )
         manifest_job_id = require_string(raw.get("job_id"), "job job_id")
         job_tool = require_string(raw.get("tool"), "job tool").lower()
         if manifest_job_id != path.parent.name or not _JOB_ID_RE.fullmatch(manifest_job_id):
-            raise ConfigurationError(f"Invalid or mismatched Job ID: {manifest_job_id}")
+            raise ConfigurationError(f"Invalid or mismatched Job ID: {manifest_job_id}", code="JOB_STATE_INVALID")
         if job_tool not in PERSISTED_JOB_TOOLS or path.parent.parent.name != job_tool:
-            raise ConfigurationError(f"Invalid or mismatched Job workflow: {job_tool}")
+            raise ConfigurationError(f"Invalid or mismatched Job workflow: {job_tool}", code="JOB_STATE_INVALID")
         bindings = {
             str(key): require_string(value, f"job bindings.{key}")
             for key, value in require_mapping(raw.get("bindings"), "job bindings").items()
@@ -577,14 +584,21 @@ class JobStore:
         missing = sorted(required - set(bindings))
         extra = sorted(set(bindings) - allowed)
         if missing:
-            raise ConfigurationError(f"Job {manifest_job_id} is missing bindings: {', '.join(missing)}")
+            raise ConfigurationError(
+                f"Job {manifest_job_id} is missing bindings: {', '.join(missing)}",
+                code="JOB_STATE_INVALID",
+            )
         if extra:
-            raise ConfigurationError(f"Job {manifest_job_id} has unsupported bindings: {', '.join(extra)}")
+            raise ConfigurationError(
+                f"Job {manifest_job_id} has unsupported bindings: {', '.join(extra)}",
+                code="JOB_STATE_INVALID",
+            )
         if job_tool == "bic":
             trio = [bindings["content_source"], bindings["lexical_donor"], bindings["generated_target"]]
             if len(set(trio)) != 3:
                 raise ConfigurationError(
-                    "BIC Job requires exactly_one SOURCE, DONOR, and TARGET; the three bindings must be distinct"
+                    "BIC Job requires exactly_one SOURCE, DONOR, and TARGET; the three bindings must be distinct",
+                    code="JOB_STATE_INVALID",
                 )
         elif job_tool == "pcc":
             try:
@@ -606,7 +620,7 @@ class JobStore:
         if job_tool in SNAPSHOT_WIP_WORKFLOWS:
             if "wip_snapshot" not in raw:
                 raise ConfigurationError(
-                    f"Job {manifest_job_id} is missing its WIP snapshot receipt"
+                    f"Job {manifest_job_id} is missing its WIP snapshot receipt", code="JOB_STATE_INVALID"
                 )
             wip_snapshot = dict(
                 require_mapping(raw.get("wip_snapshot"), "job wip_snapshot")
@@ -620,7 +634,7 @@ class JobStore:
             if snapshot_project != bindings["wip"]:
                 raise ConfigurationError(
                     f"Job {manifest_job_id} WIP snapshot belongs to {snapshot_project}, "
-                    f"not {bindings['wip']}"
+                    f"not {bindings['wip']}", code="JOB_STATE_INVALID"
                 )
             expected_job_id = (
                 canonical_nca_job_id(bindings["wip"], snapshot_date)
@@ -638,7 +652,7 @@ class JobStore:
                 and str(raw.get("status", "")).strip().upper() != "ARCHIVED"
             ):
                 raise ConfigurationError(
-                    f"Job {manifest_job_id} WIP snapshot evidence is missing"
+                    f"Job {manifest_job_id} WIP snapshot evidence is missing", code="JOB_STATE_INVALID"
                 )
             if snapshot_receipt_path.is_file():
                 try:
@@ -655,7 +669,7 @@ class JobStore:
                 for field in ("project_id", "snapshot_date", "content_fingerprint"):
                     if snapshot_receipt.get(field) != wip_snapshot.get(field):
                         raise ConfigurationError(
-                            f"Job {manifest_job_id} WIP snapshot receipt mismatch: {field}"
+                            f"Job {manifest_job_id} WIP snapshot receipt mismatch: {field}", code="JOB_STATE_INVALID"
                         )
         elif job_tool == "pcc":
             raw_defaults = raw.get("defaults")
@@ -680,7 +694,8 @@ class JobStore:
             )
         if manifest_job_id != expected_job_id:
             raise ConfigurationError(
-                f"Job {manifest_job_id} canonical identity does not match bindings; expected {expected_job_id}"
+                f"Job {manifest_job_id} canonical identity does not match bindings; expected {expected_job_id}",
+                code="JOB_STATE_INVALID",
             )
         profiles = {
             str(key): require_string(value, f"job profiles.{key}")
@@ -704,7 +719,7 @@ class JobStore:
                     code="NCA_PACKAGE_BINDING_INVALID",
                 )
         elif resources:
-            raise ConfigurationError(f"Job {manifest_job_id} has unsupported resources")
+            raise ConfigurationError(f"Job {manifest_job_id} has unsupported resources", code="JOB_STATE_INVALID")
         defaults = dict(require_mapping(raw.get("defaults"), "job defaults"))
         if job_tool == "nca":
             try:
@@ -721,13 +736,16 @@ class JobStore:
                 require_mapping(raw.get("progress_quantifier", {}), "job progress_quantifier")
             ).to_dict()
         except ValueError as exc:
-            raise ConfigurationError(f"Job {manifest_job_id} has invalid progress quantifier: {exc}") from exc
+            raise ConfigurationError(
+                f"Job {manifest_job_id} has invalid progress quantifier: {exc}",
+                code="JOB_STATE_INVALID",
+            ) from exc
         reporting = require_mapping(raw.get("reporting", {}), "job reporting")
         unsupported_reporting = sorted(set(reporting) - {"primary_language", "secondary_language"})
         if unsupported_reporting:
             raise ConfigurationError(
                 f"Job {manifest_job_id} has unsupported reporting fields: "
-                + ", ".join(unsupported_reporting)
+                + ", ".join(unsupported_reporting), code="JOB_STATE_INVALID"
             )
         reporting_contract_persisted = "primary_language" in reporting
         primary_value = reporting.get("primary_language")
@@ -754,14 +772,15 @@ class JobStore:
         )
         if secondary_report_language == primary_report_language:
             raise ConfigurationError(
-                f"Job {manifest_job_id} secondary reporting language must differ from its primary language"
+                f"Job {manifest_job_id} secondary reporting language must differ from its primary language",
+                code="JOB_STATE_INVALID",
             )
         status = require_string(raw.get("status"), "job status").upper()
         if status not in {"ACTIVE", "INACTIVE", "ARCHIVED"}:
-            raise ConfigurationError(f"Unsupported Job status: {status}")
+            raise ConfigurationError(f"Unsupported Job status: {status}", code="JOB_STATE_INVALID")
         revision = raw.get("configuration_revision", 1)
         if not isinstance(revision, int) or revision < 1:
-            raise ConfigurationError("Job configuration_revision must be a positive integer")
+            raise ConfigurationError("Job configuration_revision must be a positive integer", code="JOB_STATE_INVALID")
         try:
             canonical_profiles = self._validate_project_bindings(
                 tool=job_tool, job_id=manifest_job_id, bindings=bindings, profiles=profiles,
@@ -2228,7 +2247,7 @@ class JobStore:
         root = project.root / "runs" / run_id
         manifest = root / "run.json"
         if not manifest.is_file():
-            raise ConfigurationError(f"Run not found: {run_id}")
+            raise ConfigurationError(f"Run not found: {run_id}", code="RUN_STATE_INVALID")
         return root, manifest
 
     def _resolve_run_artifact(self, value: str, label: str) -> Path:
@@ -2236,7 +2255,7 @@ class JobStore:
         try:
             return resolve_persisted_path(self.sage_root, value, label)
         except StorageError as exc:
-            raise ConfigurationError(str(exc)) from exc
+            raise ConfigurationError(str(exc), code="RUN_STATE_INVALID") from exc
 
     def load_run(self, project: Job, run_id: str) -> Run:
         """Load one current Run."""
@@ -2245,18 +2264,18 @@ class JobStore:
         root, manifest = self._run_location(project, run)
         raw = load_json(manifest)
         if require_string(raw.get("run_id"), "run run_id") != run:
-            raise ConfigurationError(f"Run manifest identity mismatch: {run}")
+            raise ConfigurationError(f"Run manifest identity mismatch: {run}", code="RUN_STATE_INVALID")
         if require_string(raw.get("job_id"), "run job_id") != project.job_id:
-            raise ConfigurationError(f"Run belongs to another Job: {run}")
+            raise ConfigurationError(f"Run belongs to another Job: {run}", code="RUN_STATE_INVALID")
         task_values = raw.get("task_manifests", []) or []
         if not isinstance(task_values, list) or any(not isinstance(item, str) for item in task_values):
-            raise ConfigurationError("run task_manifests must be a list of paths")
+            raise ConfigurationError("run task_manifests must be a list of paths", code="RUN_STATE_INVALID")
         result_value = str(raw.get("result") or "").upper() or None
         result_reason = str(raw.get("result_reason") or "").upper() or None
         if result_value and result_value not in {"DONE", "FAILED", "BLOCKED", "CANCELLED"}:
-            raise ConfigurationError(f"Unsupported Run result: {result_value}")
+            raise ConfigurationError(f"Unsupported Run result: {result_value}", code="RUN_STATE_INVALID")
         if result_value == "BLOCKED" and not result_reason:
-            raise ConfigurationError("BLOCKED Run result requires result_reason")
+            raise ConfigurationError("BLOCKED Run result requires result_reason", code="RUN_STATE_INVALID")
         resolved_tasks = tuple(
             str(self._resolve_run_artifact(value, "run task manifest"))
             for value in task_values
@@ -2310,7 +2329,7 @@ class JobStore:
         }
         unknown = sorted(set(changes) - allowed)
         if unknown:
-            raise ValidationError(f"Unsupported Run updates: {', '.join(unknown)}")
+            raise ValidationError(f"Unsupported Run updates: {', '.join(unknown)}", code="RUN_UPDATE_INVALID")
         for key, value in changes.items():
             raw[key] = list(value) if key == "task_manifests" and isinstance(value, tuple) else value
         task_values = raw.get("task_manifests", []) or []
@@ -2345,9 +2364,9 @@ class JobStore:
                 raw["result"] = "BLOCKED"
         result = str(raw.get("result") or "").upper()
         if result and result not in {"DONE", "FAILED", "BLOCKED", "CANCELLED"}:
-            raise ValidationError(f"Unsupported Run result: {result}")
+            raise ValidationError(f"Unsupported Run result: {result}", code="RUN_UPDATE_INVALID")
         if result == "BLOCKED" and not str(raw.get("result_reason") or "").strip():
-            raise ValidationError("BLOCKED Run result requires result_reason")
+            raise ValidationError("BLOCKED Run result requires result_reason", code="RUN_UPDATE_INVALID")
         raw["updated_utc"] = _utc_now()
         atomic_write_json(run.manifest_path, raw)
         atomic_write_json(run.status_path, raw)

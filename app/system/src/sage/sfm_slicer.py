@@ -131,7 +131,10 @@ class _SfmSizer:
         """Bind immutable primary records and the exact model-facing SFM route."""
         self._primary_records = primary_records
         if not route.streams:
-            raise ValidationError("An analysis route must contain at least one SFM stream")
+            raise ValidationError(
+                "An analysis route must contain at least one SFM stream",
+                code="TASK_CREATE_CONTRACT_INVALID",
+            )
         self._route = route
 
     def measure(

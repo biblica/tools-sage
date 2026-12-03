@@ -75,7 +75,10 @@ def load_verse_content(project_result: Mapping[str, Any]) -> dict[tuple[str, int
         try:
             usj = json.loads(cache_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            raise ValidationError(f"USJ cache is unreadable for marker checks: {cache_path}: {exc}") from exc
+            raise ValidationError(
+                f"USJ cache is unreadable for marker checks: {cache_path}: {exc}",
+                code="USJ_CACHE_UNREADABLE",
+            ) from exc
         book = str(usj.get("sage", {}).get("book_code", "UNK"))
         for item in usj.get("sage", {}).get("verse_records", []):
             if isinstance(item, dict):

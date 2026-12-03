@@ -216,7 +216,10 @@ def _context_records(
         pool_start = context_positions[_record_key(first)]
         pool_end = context_positions[_record_key(last)]
     except KeyError as exc:
-        raise ValidationError("Primary evidence record is absent from the context pool") from exc
+        raise ValidationError(
+            "Primary evidence record is absent from the context pool",
+            code="WORK_UNIT_PLAN_INVALID",
+        ) from exc
     before_start = max(0, pool_start - policy.context_before_verses)
     after_end = min(len(context_pool), pool_end + 1 + policy.context_after_verses)
     before = tuple(
@@ -675,7 +678,10 @@ def _close_required_span_boundaries(
 def _validate_records(records: tuple[EvidenceRecord, ...]) -> None:
     """Require ordered, unique, non-empty records before work-unit planning begins."""
     if not records:
-        raise ValidationError("No evidence records are available for work-unit planning")
+        raise ValidationError(
+            "No evidence records are available for work-unit planning",
+            code="SOURCE_NO_VERSE_RECORDS",
+        )
     previous: tuple[int, int, int, int] | None = None
     seen: set[VerseRef] = set()
     for record in records:
@@ -686,12 +692,12 @@ def _validate_records(records: tuple[EvidenceRecord, ...]) -> None:
             record.verse_end,
         )
         if previous and key < previous:
-            raise ValidationError("Evidence records are not in Scripture order")
+            raise ValidationError("Evidence records are not in Scripture order", code="SOURCE_VERSE_ORDER_INVALID")
         previous = key
         overlap = seen.intersection(record.refs)
         if overlap:
             labels = ", ".join(sorted(ref.label() for ref in overlap))
-            raise ValidationError(f"Evidence records overlap: {labels}")
+            raise ValidationError(f"Evidence records overlap: {labels}", code="SOURCE_VERSE_OVERLAP")
         seen.update(record.refs)
 
 
@@ -875,7 +881,7 @@ def _plan_work_units_with_sizer(
         _record_key(record): index for index, record in enumerate(full_context)
     }
     if len(context_positions) != len(full_context):
-        raise ValidationError("Context pool contains duplicate verse records")
+        raise ValidationError("Context pool contains duplicate verse records", code="CONTENT_DUPLICATE_VERSE")
 
     ranges: list[tuple[int, int]] = []
     for section_start, section_end in _section_ranges(ordered):
@@ -1014,14 +1020,14 @@ def validate_exact_primary_coverage(
     expected = [ref for record in records for ref in record.refs]
     observed = [ref for unit in units for record in unit.primary for ref in record.refs]
     if len(observed) != len(set(observed)):
-        raise ValidationError("Work-unit plan duplicates a primary coordinate")
+        raise ValidationError("Work-unit plan duplicates a primary coordinate", code="WORK_UNIT_PLAN_INVALID")
     if set(observed) != set(expected):
         missing = sorted(set(expected) - set(observed))
         extra = sorted(set(observed) - set(expected))
         raise ValidationError(
             "Work-unit primary coverage mismatch: "
             f"missing={[ref.label() for ref in missing]}, "
-            f"extra={[ref.label() for ref in extra]}"
+            f"extra={[ref.label() for ref in extra]}", code="WORK_UNIT_PLAN_INVALID"
         )
 
 
@@ -1036,7 +1042,7 @@ def select_records_for_scope(
         if any(scope.contains(ref) for ref in record.refs)
     )
     if not selected:
-        raise ValidationError(f"Scope has no evidence records: {scope.label()}")
+        raise ValidationError(f"Scope has no evidence records: {scope.label()}", code="SCOPE_ABSENT_FROM_SOURCE")
     return selected
 
 
@@ -1055,16 +1061,25 @@ def manifest(
     """Serialize a complete work-unit plan for audit and later task routing."""
     normalized_plan_id = plan_id.strip()
     if not normalized_plan_id:
-        raise ValidationError("Work-unit manifest plan_id is required")
+        raise ValidationError("Work-unit manifest plan_id is required", code="WORK_UNIT_PLAN_INVALID")
     if not re.fullmatch(r"[A-Z0-9][A-Z0-9-]*", normalized_plan_id):
-        raise ValidationError("Work-unit manifest plan_id must use uppercase letters, digits, and hyphens")
+        raise ValidationError(
+            "Work-unit manifest plan_id must use uppercase letters, digits, and hyphens",
+            code="WORK_UNIT_PLAN_INVALID",
+        )
     normalized_fingerprint = plan_fingerprint.strip().lower()
     if not re.fullmatch(r"[0-9a-f]{64}", normalized_fingerprint):
-        raise ValidationError("Work-unit manifest plan_fingerprint must be a SHA-256 digest")
+        raise ValidationError(
+            "Work-unit manifest plan_fingerprint must be a SHA-256 digest",
+            code="WORK_UNIT_PLAN_INVALID",
+        )
     normalized_workflow = workflow_id.strip().lower()
     normalized_operation = operation.strip().lower()
     if not normalized_workflow or not normalized_operation:
-        raise ValidationError("Work-unit manifest workflow_id and operation are required")
+        raise ValidationError(
+            "Work-unit manifest workflow_id and operation are required",
+            code="WORK_UNIT_PLAN_INVALID",
+        )
     unit_list = tuple(units)
     return {
         "schema_version": "1.2",
@@ -1113,11 +1128,14 @@ def records_from_project_result(
     for file_result in project_result.get("files", []):
         cache_path = Path(str(file_result.get("cache", "")))
         if not cache_path.is_file():
-            raise ValidationError(f"USJ cache is missing for planning: {cache_path}")
+            raise ValidationError(f"USJ cache is missing for planning: {cache_path}", code="USJ_CACHE_UNREADABLE")
         try:
             usj = json.loads(cache_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
-            raise ValidationError(f"Invalid USJ cache for planning {cache_path}: {exc}") from exc
+            raise ValidationError(
+                f"Invalid USJ cache for planning {cache_path}: {exc}",
+                code="USJ_CACHE_UNREADABLE",
+            ) from exc
         book = str(usj.get("sage", {}).get("book_code", "UNK"))
         source_name = str(usj.get("sage", {}).get("source_name", cache_path.name))
         for item in usj.get("sage", {}).get("verse_records", []):

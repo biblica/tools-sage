@@ -185,10 +185,13 @@ def _scope_units(
             raise UnicodeError(f"Literal Unicode replacement character U+FFFD is not approved in {path}")
         usj = compile_usfm_text(text, path.name)
     except (OSError, UnicodeError, ValueError) as exc:
-        raise ValidationError(f"Cannot compile task input {path}: {exc}") from exc
+        raise ValidationError(f"Cannot compile task input {path}: {exc}", code="SOURCE_USFM_PARSER_ERROR") from exc
     parser_errors = _parser_errors_in_scope(text, path.name, usj, _scope_chapters((scope,)))
     if parser_errors:
-        raise ValidationError(f"Task input {path.name} has parser errors: {', '.join(parser_errors[:8])}")
+        raise ValidationError(
+            f"Task input {path.name} has parser errors: {', '.join(parser_errors[:8])}",
+            code="SOURCE_USFM_PARSER_ERROR",
+        )
     units = parse_usj_units(usj)
     selected: list[dict[str, Any]] = []
     refs: set[VerseRef] = set()
@@ -202,12 +205,13 @@ def _scope_units(
             continue
         if intersection != unit_refs:
             raise ValidationError(
-                f"Scope {scope.label()} cuts through a verse bridge in {path.name}; use the complete bridge"
+                f"Scope {scope.label()} cuts through a verse bridge in {path.name}; use the complete bridge",
+                code="SCOPE_SPLITS_VERSE_BRIDGE",
             )
         selected.append(unit)
         refs.update(unit_refs)
     if not selected and not allow_empty:
-        raise ValidationError(f"Scope {scope.label()} is absent from {path.name}")
+        raise ValidationError(f"Scope {scope.label()} is absent from {path.name}", code="SCOPE_ABSENT_FROM_SOURCE")
     return selected, refs, sha256_bytes(raw)
 
 
@@ -224,7 +228,8 @@ def _comparison_usj(
     parser_errors = list(usj.get("sage", {}).get("errors", []))
     if parser_errors:
         raise ValidationError(
-            f"Bounded comparison packet has parser errors: {', '.join(parser_errors[:8])}"
+            f"Bounded comparison packet has parser errors: {', '.join(parser_errors[:8])}",
+            code="SOURCE_USFM_PARSER_ERROR",
         )
     sage = dict(usj.get("sage", {}))
     records: list[dict[str, Any]] = []
@@ -280,7 +285,10 @@ def _write_scope_usj_packet(
             current_chapter = chapter
         raw_lines = list(unit.get("lines", []))
         if not raw_lines:
-            raise ValidationError(f"Compiled unit in {source.name} has no retained USFM lines")
+            raise ValidationError(
+                f"Compiled unit in {source.name} has no retained USFM lines",
+                code="SOURCE_UNIT_EMPTY",
+            )
         lines.extend(str(line) for line in raw_lines)
     bounded_usfm = "\n".join(lines).rstrip() + "\n"
     atomic_write_json(
@@ -374,9 +382,15 @@ def _write_reference_inventory_usj_packet(
         text, source.name, usj, _scope_chapters([parent_scope, *requested_scopes])
     )
     if parser_errors:
-        raise ValidationError(f"Task input {source.name} has parser errors: {', '.join(parser_errors[:8])}")
+        raise ValidationError(
+            f"Task input {source.name} has parser errors: {', '.join(parser_errors[:8])}",
+            code="SOURCE_USFM_PARSER_ERROR",
+        )
     if not requested_scopes and not allow_empty:
-        raise ValidationError("Composite RTC stage reference inventory must not be empty")
+        raise ValidationError(
+            "Composite RTC stage reference inventory must not be empty",
+            code="TASK_CREATE_CONTRACT_INVALID",
+        )
     selected: list[dict[str, Any]] = []
     refs: set[VerseRef] = set()
     for unit in parse_usj_units(usj):
@@ -391,12 +405,16 @@ def _write_reference_inventory_usj_packet(
             continue
         if intersection != unit_refs:
             raise ValidationError(
-                f"Composite RTC stage inventory cuts through a verse bridge in {source.name}; include the complete bridge"
+                f"Composite RTC stage inventory cuts through a verse bridge in {source.name}; include the complete bridge",
+                code="SCOPE_SPLITS_VERSE_BRIDGE",
             )
         selected.append(unit)
         refs.update(unit_refs)
     if not selected and not allow_empty:
-        raise ValidationError("Composite RTC stage references are absent from the routed Scripture resource")
+        raise ValidationError(
+            "Composite RTC stage references are absent from the routed Scripture resource",
+            code="SCOPE_ABSENT_FROM_SOURCE",
+        )
     lines = [f"\\id {parent_scope.book} SAGE bounded stage comparison evidence"]
     if not selected:
         lines.extend(
@@ -1491,7 +1509,10 @@ def _bounded_sfm_packet(
         text = raw.decode("utf-8-sig")
         usj = compile_usfm_text(text, source.name)
     except (OSError, UnicodeError, ValueError) as exc:
-        raise ValidationError(f"Cannot compile STC Scripture input {source}: {exc}") from exc
+        raise ValidationError(
+            f"Cannot compile STC Scripture input {source}: {exc}",
+            code="SOURCE_USFM_PARSER_ERROR",
+        ) from exc
     parser_errors = _parser_errors_in_scope(
         text,
         source.name,
@@ -1504,7 +1525,10 @@ def _bounded_sfm_packet(
         ),
     )
     if parser_errors:
-        raise ValidationError(f"STC input {source.name} has parser errors: {', '.join(parser_errors[:8])}")
+        raise ValidationError(
+            f"STC input {source.name} has parser errors: {', '.join(parser_errors[:8])}",
+            code="SOURCE_USFM_PARSER_ERROR",
+        )
     requested_primary = (
         tuple(
             requested
@@ -1539,7 +1563,10 @@ def _bounded_sfm_packet(
         selected.append(unit)
         refs.update(unit_refs)
     if not selected and not allow_empty:
-        raise ValidationError(f"STC scope {primary_scope.label()} is absent from {source.name}")
+        raise ValidationError(
+            f"STC scope {primary_scope.label()} is absent from {source.name}",
+            code="SCOPE_ABSENT_FROM_SOURCE",
+        )
     lines = [f"\\id {primary_scope.book}"]
     if not selected and primary_scope.start_chapter is not None:
         lines.append(f"\\c {primary_scope.start_chapter}")
@@ -1551,7 +1578,10 @@ def _bounded_sfm_packet(
             lines.append(f"\\c {chapter}")
         raw_lines = list(unit.get("lines", []))
         if not raw_lines:
-            raise ValidationError(f"Compiled STC unit in {source.name} has no retained SFM lines")
+            raise ValidationError(
+                f"Compiled STC unit in {source.name} has no retained SFM lines",
+                code="SOURCE_UNIT_EMPTY",
+            )
         lines.extend(str(line) for line in raw_lines)
     bounded = "\n".join(lines).rstrip() + "\n"
     if text_filter is not None:
@@ -1602,12 +1632,21 @@ def _copy_ol_authority_profile(
     if not isinstance(profile, dict) or str(profile.get("type", "")).upper() != "OL_AUTHORITY_PROFILE":
         raise ValidationError("OL authority profile has invalid profile.type", code="OL_AUTHORITY_PROFILE_INVALID")
     if str(profile.get("authority_family", "")).upper() != family:
-        raise ValidationError("OL authority profile family does not match routed Scripture", code="OL_AUTHORITY_PROFILE_INVALID")
+        raise ValidationError(
+            "OL authority profile family does not match routed Scripture",
+            code="OL_AUTHORITY_PROFILE_INVALID",
+        )
     if not isinstance(language_identity, dict) or not str(language_identity.get("historical_register", "")).strip():
-        raise ValidationError("OL authority profile lacks historical language/register specificity", code="OL_AUTHORITY_PROFILE_INVALID")
+        raise ValidationError(
+            "OL authority profile lacks historical language/register specificity",
+            code="OL_AUTHORITY_PROFILE_INVALID",
+        )
     exclusion = language_identity.get("modern_language_exclusion")
     if not isinstance(exclusion, dict) or not str(exclusion.get("instruction", "")).strip():
-        raise ValidationError("OL authority profile lacks the modern-language exclusion rule", code="OL_AUTHORITY_PROFILE_INVALID")
+        raise ValidationError(
+            "OL authority profile lacks the modern-language exclusion rule",
+            code="OL_AUTHORITY_PROFILE_INVALID",
+        )
     atomic_write_bytes(destination, source.read_bytes())
     return {
         "profile_class": "OL_AUTHORITY_PROFILE",

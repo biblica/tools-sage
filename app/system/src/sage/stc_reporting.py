@@ -41,9 +41,9 @@ def _load_object(path: Path, label: str) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid {label}: {exc}") from exc
+        raise ValidationError(f"Invalid {label}: {exc}", code="REPORT_PUBLICATION_INVALID") from exc
     if not isinstance(value, dict):
-        raise ValidationError(f"{label} must contain one JSON object")
+        raise ValidationError(f"{label} must contain one JSON object", code="REPORT_PUBLICATION_INVALID")
     return dict(value)
 
 
@@ -253,7 +253,10 @@ def publish_stc_reports(
             }
         ]
     if not documents or any(str(row.get("operation") or "").lower() != "stc" for row in documents):
-        raise ValidationError("STC report publication requires finalized STC result documents")
+        raise ValidationError(
+            "STC report publication requires finalized STC result documents",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     parsed_scope = parse_analysis_scope(requested_scope)
     book = parsed_scope.book
     identities = {
@@ -267,17 +270,23 @@ def publish_stc_reports(
         for row in documents
     }
     if len(identities) != 1:
-        raise ValidationError("STC report results do not share one governed Job/Run/resource identity")
+        raise ValidationError(
+            "STC report results do not share one governed Job/Run/resource identity",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     result_job, result_run, output_project, ol_authority, family = next(iter(identities))
     if result_job != job_id or result_run != run_id or family not in {"GRK", "HEB"}:
-        raise ValidationError("STC report identity differs from its governed publication request")
+        raise ValidationError(
+            "STC report identity differs from its governed publication request",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     store = JobStore(config.root, config.settings_path)
     job = store.load_job(job_id)
     if job.runtime_tool not in {"stc", "saw"} or job.bindings.get("wip") != output_project:
-        raise ValidationError("STC report identity differs from its owning Job")
+        raise ValidationError("STC report identity differs from its owning Job", code="REPORT_PUBLICATION_INVALID")
     run = store.load_run(job, run_id)
     if run.operation != "stc":
-        raise ValidationError("STC report is not owned by an STC Run")
+        raise ValidationError("STC report is not owned by an STC Run", code="REPORT_PUBLICATION_INVALID")
 
     coverage = [str(value) for row in documents for value in row.get("primary_coverage", [])]
     not_assessed = [str(value) for row in exception_rows for value in row.get("coordinates", [])]
@@ -285,7 +294,10 @@ def publish_stc_reports(
         {chapter for value in [*coverage, *not_assessed] if (chapter := _chapter(value)) is not None}
     )
     if not chapters:
-        raise ValidationError("STC report publication has no canonical chapter coverage")
+        raise ValidationError(
+            "STC report publication has no canonical chapter coverage",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     all_findings = [
         {
             **dict(value),
@@ -301,7 +313,10 @@ def publish_stc_reports(
     ]
     finding_ids = [str(row.get("finding_id") or "") for row in all_findings]
     if not all(finding_ids) or len(finding_ids) != len(set(finding_ids)):
-        raise ValidationError("STC report publication received duplicate or missing finding identity")
+        raise ValidationError(
+            "STC report publication received duplicate or missing finding identity",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     all_source_issues = unique_source_text_issues(
         dict(value)
         for row in documents
@@ -464,7 +479,7 @@ def publish_stc_plan_reports(
     exception_rows: list[dict[str, Any]] = []
     for unit in plan.get("work_units", []):
         if not isinstance(unit, Mapping):
-            raise ValidationError("STC report plan contains an invalid work unit")
+            raise ValidationError("STC report plan contains an invalid work unit", code="REPORT_PUBLICATION_INVALID")
         manifest = resolve_persisted_path(
             config.root,
             str(unit.get("manifest_path") or ""),

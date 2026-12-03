@@ -57,7 +57,8 @@ def rtc_slicing_policy(base: EvidencePolicy, sizing: RTCSizingPolicy) -> Evidenc
     """Derive RTC soft WIP targets and hard routed-SFM review-item limits."""
     if sizing.estimator != RTC_ESTIMATOR:
         raise ConfigurationError(
-            f"Unsupported RTC estimator {sizing.estimator!r}; expected {RTC_ESTIMATOR}"
+            f"Unsupported RTC estimator {sizing.estimator!r}; expected {RTC_ESTIMATOR}",
+            code="EVIDENCE_POLICY_CONFIG_INVALID",
         )
     route_hard = min(base.hard_estimated_tokens, sizing.effective_route_hard_max_tokens - RTC_PLAN_HEADROOM_TOKENS)
     target = min(sizing.effective_wip_target_min_tokens, max(1, route_hard - 1))

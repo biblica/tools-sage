@@ -87,9 +87,12 @@ def _load_control(config: EcosystemConfig, workflow: str, task_id: str) -> tuple
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Trusted ACT control record is missing or invalid: {path}") from exc
+        raise ValidationError(
+            f"Trusted ACT control record is missing or invalid: {path}",
+            code="ACT_TASK_STATE_INVALID",
+        ) from exc
     if not isinstance(value, dict):
-        raise ValidationError("Trusted ACT control record must be a JSON object")
+        raise ValidationError("Trusted ACT control record must be a JSON object", code="ACT_TASK_STATE_INVALID")
     return path, value
 
 
@@ -204,14 +207,17 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
     try:
         prelim = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid ACT task manifest: {exc}") from exc
+        raise ValidationError(f"Invalid ACT task manifest: {exc}", code="ACT_TASK_STATE_INVALID") from exc
     if not isinstance(prelim, dict):
-        raise ValidationError("ACT task manifest must be a JSON object")
+        raise ValidationError("ACT task manifest must be a JSON object", code="ACT_TASK_STATE_INVALID")
     workflow_hint = str(prelim.get("workflow", "")).strip().lower()
     job_id = validate_context_id(prelim.get("job_id"), "job_id")
     run_id = validate_context_id(prelim.get("run_id"), "run_id")
     if workflow_hint not in ACT_OPERATIONS or not job_id or not run_id:
-        raise ValidationError("ACT task manifest is missing canonical workflow/Job/Run identity")
+        raise ValidationError(
+            "ACT task manifest is missing canonical workflow/Job/Run identity",
+            code="ACT_TASK_STATE_INVALID",
+        )
     job_store = JobStore(config.root, config.settings_path)
     owning_job = _load_owning_job(config, job_id, workflow_hint)
     runtime_settings = (
@@ -224,7 +230,10 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
     task_id = task_root.name
     control_path, control = _load_control(config, workflow, task_id)
     if control.get("status") != "CREATED":
-        raise ValidationError(f"ACT task is not open for submission: {control.get('status')}")
+        raise ValidationError(
+            f"ACT task is not open for submission: {control.get('status')}",
+            code="ACT_TASK_STATE_INVALID",
+        )
     if control.get("settings_sha256") != sha256_file(config.settings_path):
         raise ValidationError(
             "Settings changed after ACT task creation; the sealed task cannot be submitted",
@@ -232,22 +241,31 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
             next_action="Use Restart active Run from the Job menu; the old Run will be preserved.",
         )
     if resolve_persisted_path(config.root, str(control.get("manifest_path", "")), "ACT manifest") != path:
-        raise ValidationError("ACT manifest path differs from the trusted control record", code="TASK_SUBMISSION_TAMPERED")
+        raise ValidationError(
+            "ACT manifest path differs from the trusted control record",
+            code="TASK_SUBMISSION_TAMPERED",
+        )
     if resolve_persisted_path(config.root, str(control.get("task_root", "")), "ACT task root") != task_root:
         raise ValidationError("ACT task root differs from the trusted control record", code="TASK_SUBMISSION_TAMPERED")
     if sha256_file(path) != control.get("manifest_sha256"):
         raise ValidationError("ACT task manifest changed after task creation", code="TASK_SUBMISSION_TAMPERED")
     act_path = resolve_persisted_path(config.root, str(control.get("act_path", "")), "ACT prompt")
     if act_path != (task_root / "ACT.md").resolve() or not act_path.is_file():
-        raise ValidationError("ACT prompt path differs from the trusted control record", code="TASK_SUBMISSION_TAMPERED")
+        raise ValidationError(
+            "ACT prompt path differs from the trusted control record",
+            code="TASK_SUBMISSION_TAMPERED",
+        )
     if sha256_file(act_path) != control.get("act_sha256"):
         raise ValidationError("ACT prompt changed after task creation", code="TASK_SUBMISSION_TAMPERED")
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid ACT task manifest: {exc}") from exc
+        raise ValidationError(f"Invalid ACT task manifest: {exc}", code="ACT_TASK_STATE_INVALID") from exc
     if raw.get("task_id") != task_id:
-        raise ValidationError("ACT task_id differs from its directory and trusted control", code="TASK_SUBMISSION_TAMPERED")
+        raise ValidationError(
+            "ACT task_id differs from its directory and trusted control",
+            code="TASK_SUBMISSION_TAMPERED",
+        )
     if raw.get("task_fingerprint") != control.get("task_fingerprint"):
         raise ValidationError("ACT task fingerprint differs from trusted control", code="TASK_SUBMISSION_TAMPERED")
     identity = {
@@ -259,13 +277,19 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
         json.dumps(identity, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     )
     if recomputed != raw.get("task_fingerprint"):
-        raise ValidationError("ACT task fingerprint cannot be recomputed from the manifest", code="TASK_SUBMISSION_TAMPERED")
+        raise ValidationError(
+            "ACT task fingerprint cannot be recomputed from the manifest",
+            code="TASK_SUBMISSION_TAMPERED",
+        )
     if raw.get("execution_mode") != "SAGE_GOVERNED_TASK_V1":
-        raise ValidationError("ACT task execution_mode is not a supported governed task mode")
+        raise ValidationError(
+            "ACT task execution_mode is not a supported governed task mode",
+            code="ACT_TASK_STATE_INVALID",
+        )
     if raw.get("workflow") != workflow or raw.get("operation") != control.get("operation"):
         raise ValidationError("ACT workflow or operation differs from trusted control", code="TASK_SUBMISSION_TAMPERED")
     if raw.get("schema_version") != "2.4":
-        raise ValidationError("ACT task schema_version must be 2.4")
+        raise ValidationError("ACT task schema_version must be 2.4", code="ACT_TASK_STATE_INVALID")
     expected_narrative_language = _narrative_language_contract(config)
     if raw.get("narrative_language") != expected_narrative_language:
         raise ValidationError(
@@ -282,16 +306,19 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
     for field_name in ("governance_inputs", "allowed_reads"):
         for item in raw.get(field_name, []):
             if not isinstance(item, dict):
-                raise ValidationError(f"ACT {field_name} contains a non-object entry")
+                raise ValidationError(f"ACT {field_name} contains a non-object entry", code="ACT_TASK_STATE_INVALID")
             evidence_class = validate_read_class(item.get("evidence_class"))
             if field_name == "governance_inputs" and evidence_class != PROCESS_CONTROL:
-                raise ValidationError("ACT governance input must use PROCESS_CONTROL evidence class")
+                raise ValidationError(
+                    "ACT governance input must use PROCESS_CONTROL evidence class",
+                    code="ACT_TASK_STATE_INVALID",
+                )
             try:
                 read_path = resolve_declared_path(config.root, str(item.get("path", "")), f"ACT {field_name} path")
             except StorageError as exc:
                 raise ValidationError(str(exc), code="EXTERNAL_PATH_ESCAPE") from exc
             if not read_path.is_file():
-                raise ValidationError(f"ACT input is missing: {item.get('path')}")
+                raise ValidationError(f"ACT input is missing: {item.get('path')}", code="ACT_INPUT_MISSING")
             if sha256_file(read_path) != item.get("sha256"):
                 raise ValidationError(
                     f"ACT input changed after task creation: {item.get('path')}",
@@ -301,16 +328,16 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
 
     for item in raw.get("conditional_reads", []):
         if not isinstance(item, dict):
-            raise ValidationError("ACT conditional_reads contains a non-object entry")
+            raise ValidationError("ACT conditional_reads contains a non-object entry", code="ACT_TASK_STATE_INVALID")
         validate_read_class(item.get("evidence_class"))
         if item.get("condition") != "MATERIAL_SEMANTIC_RISK_LEVEL_2_WITH_TRIGGER":
-            raise ValidationError("ACT conditional OL read has an unsupported condition")
+            raise ValidationError("ACT conditional OL read has an unsupported condition", code="ACT_TASK_STATE_INVALID")
         try:
             read_path = resolve_declared_path(config.root, str(item.get("path", "")), "ACT conditional input path")
         except StorageError as exc:
             raise ValidationError(str(exc), code="EXTERNAL_PATH_ESCAPE") from exc
         if not read_path.is_file():
-            raise ValidationError(f"ACT conditional input is missing: {item.get('path')}")
+            raise ValidationError(f"ACT conditional input is missing: {item.get('path')}", code="ACT_INPUT_MISSING")
         if sha256_file(read_path) != item.get("sha256"):
             raise ValidationError(
                 f"ACT conditional input changed after task creation: {item.get('path')}",
@@ -327,7 +354,10 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
     output_paths = {value: _safe_task_output(task_root, value) for value in allowed_writes}
     missing = [value for value, output_path in output_paths.items() if not output_path.is_file()]
     if missing:
-        raise ValidationError("ACT output is incomplete: " + ", ".join(sorted(missing)))
+        raise ValidationError(
+            "ACT output is incomplete: " + ", ".join(sorted(missing)),
+            code="LLM_TASK_OUTPUT_INCOMPLETE",
+        )
     actual = {
         output_path.relative_to(task_root).as_posix()
         for output_path in (task_root / "output").rglob("*")
@@ -335,7 +365,10 @@ def verify_sealed_submission(config: EcosystemConfig, task_manifest: Path) -> Se
     }
     unexpected = sorted(actual - set(allowed_writes))
     if unexpected:
-        raise ValidationError("ACT task created unlisted outputs: " + ", ".join(unexpected))
+        raise ValidationError(
+            "ACT task created unlisted outputs: " + ", ".join(unexpected),
+            code="LLM_TASK_OUTPUT_UNLISTED",
+        )
     output_hashes = {
         relative: sha256_file(output_path)
         for relative, output_path in output_paths.items()
@@ -672,7 +705,7 @@ def submit_act_task(config: EcosystemConfig, task_manifest: Path) -> dict[str, A
             job_id = str(raw.get("job_id") or "")
             run_id = str(raw.get("run_id") or "")
             if not job_id or not run_id:
-                raise ValidationError("BIC commit requires Job and Run identity")
+                raise ValidationError("BIC commit requires Job and Run identity", code="BIC_COMMIT_IDENTITY_MISSING")
             job = JobStore(config.root, config.settings_path).load_job(job_id, tool="bic")
             lock_path = config.workflow("bic").lock_root / "self-check-commit.lock"
             with WorkspaceLock(lock_path, "BIC_SELF_CHECK_COMMIT"):

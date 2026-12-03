@@ -92,13 +92,16 @@ def _job_root_from_plan(plan_path: Path) -> Path:
     """Resolve the owning Job directory from a canonical Run plan path."""
     run_root = plan_path.parent.parent
     if plan_path.parent.name != "plans" or run_root.parent.name != "runs":
-        raise ValidationError("Analysis report plan is not inside a canonical Job Run")
+        raise ValidationError("Analysis report plan is not inside a canonical Job Run", code="RUN_PLAN_STATE_INVALID")
     job_root = run_root.parent.parent
     if (
         job_root.parent.name not in {"rtc", "stc", "saw"}
         or job_root.parent.parent.name != "jobs"
     ):
-        raise ValidationError("Analysis report plan is not owned by a canonical RTC/STC Job")
+        raise ValidationError(
+            "Analysis report plan is not owned by a canonical RTC/STC Job",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     return job_root
 
 
@@ -113,7 +116,10 @@ def _job_reports_root(plan_path: Path) -> Path:
     job_root = _job_root_from_plan(plan_path)
     work_root = job_root.parent.parent.parent
     if work_root.name != "work":
-        raise ValidationError("Analysis Job is not inside the canonical localdata work root")
+        raise ValidationError(
+            "Analysis Job is not inside the canonical localdata work root",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     data_root = work_root.parent
     return data_root / "reports" / job_root.name
 
@@ -155,7 +161,7 @@ def _append_parts(root: Path, parts: tuple[str, ...]) -> Path:
     for part in parts:
         value = str(part).strip()
         if not value:
-            raise ValidationError("Generated path contains an empty directory segment")
+            raise ValidationError("Generated path contains an empty directory segment", code="RUN_PLAN_STATE_INVALID")
         if value.casefold() == previous:
             continue
         result = result / value
@@ -322,7 +328,7 @@ def _chapter_bundle_paths(
     job_root = _job_root_from_plan(plan_path)
     operation = str(report_id or "").strip().upper()
     if operation not in {"RTC", "STC"}:
-        raise ValidationError(f"Unsupported analysis report ID: {report_id!r}")
+        raise ValidationError(f"Unsupported analysis report ID: {report_id!r}", code="REPORT_PUBLICATION_INVALID")
     store = JobStore(config.root, config.settings_path)
     job = store.load_job(job_root.name)
     run_id = plan_path.parent.parent.name
@@ -474,7 +480,10 @@ def _chapter_result_documents(
     if current_path is not None and current_document is not None:
         rows.append((current_path.resolve(), dict(current_document)))
     if not rows:
-        raise ValidationError("Chapter consolidation found no finalized Job result data")
+        raise ValidationError(
+            "Chapter consolidation found no finalized Job result data",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     return [row[1] for row in rows], [row[0] for row in rows]
 
 
@@ -490,7 +499,10 @@ def _ensure_finalized_report_layout(
     if not aggregate_path.is_absolute():
         aggregate_path = (config.root / aggregate_path).resolve()
     if not aggregate_path.is_file():
-        raise ValidationError("Finalized composite RTC plan is missing its aggregate result")
+        raise ValidationError(
+            "Finalized composite RTC plan is missing its aggregate result",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     document = _load_object(aggregate_path, "composite RTC aggregate")
     documents, source_paths = _chapter_result_documents(
         path,
@@ -560,9 +572,9 @@ def _load_object(path: Path, label: str) -> dict[str, Any]:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ValidationError(f"Invalid {label}: {exc}") from exc
+        raise ValidationError(f"Invalid {label}: {exc}", code="RUN_PLAN_STATE_INVALID") from exc
     if not isinstance(value, dict):
-        raise ValidationError(f"{label} must contain one JSON object")
+        raise ValidationError(f"{label} must contain one JSON object", code="RUN_PLAN_STATE_INVALID")
     return dict(value)
 
 
@@ -572,9 +584,12 @@ def _continue_partitioned_plan(config: EcosystemConfig, plan_path: Path) -> dict
     plan = _load_object(path, "analysis continuation plan")
     workflow = str(plan.get("workflow") or "").strip().lower()
     if not is_analysis_workflow(workflow):
-        raise ValidationError("Only RTC/STC or sealed legacy SAW plans can be continued")
+        raise ValidationError("Only RTC/STC or sealed legacy SAW plans can be continued", code="RUN_PLAN_STATE_INVALID")
     if not plan_is_governed(config.workflow(workflow), path):
-        raise ValidationError("Analysis continuation plan must be inside its governed plans directory")
+        raise ValidationError(
+            "Analysis continuation plan must be inside its governed plans directory",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     if plan.get("status") == "FINALIZED":
         publication: dict[str, Any] = {}
         if str(plan.get("operation") or "").lower() == "stc":
@@ -592,10 +607,16 @@ def _continue_partitioned_plan(config: EcosystemConfig, plan_path: Path) -> dict
             **publication,
         }
     if plan.get("status") != "PARTITIONED":
-        raise ValidationError("Only PARTITIONED or FINALIZED analysis plans can be continued")
+        raise ValidationError(
+            "Only PARTITIONED or FINALIZED analysis plans can be continued",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     units = plan.get("work_units")
     if not isinstance(units, list) or not units or any(not isinstance(unit, dict) for unit in units):
-        raise ValidationError("Analysis plan work_units must be a nonempty list of objects")
+        raise ValidationError(
+            "Analysis plan work_units must be a nonempty list of objects",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     # A missing STC version identifies the frozen pre-V2 exact-local contract.
     stc_planner_version: str | None = None
     if str(plan.get("operation") or "").lower() == "stc":
@@ -619,7 +640,10 @@ def _continue_partitioned_plan(config: EcosystemConfig, plan_path: Path) -> dict
             config.root, str(unit.get("manifest_path", "")), "analysis work-unit manifest"
         )
         if not task_is_governed(config.workflow(workflow), manifest_path.parent):
-            raise ValidationError("Analysis work-unit manifest escapes the governed task root")
+            raise ValidationError(
+                "Analysis work-unit manifest escapes the governed task root",
+                code="EXTERNAL_PATH_ESCAPE",
+            )
         if stc_planner_version is not None:
             manifest_document = _load_object(
                 manifest_path,
@@ -739,7 +763,10 @@ def _composite_stage_result(config: EcosystemConfig, stage: dict[str, Any]) -> t
         if receipt.get("status") == NOT_ASSESSED:
             return NOT_ASSESSED, str(manifest.parent / "validation" / "not-assessed.json"), None
         if receipt.get("status") != "FINALIZED" or not normalized.is_file():
-            raise ValidationError(f"Composite RTC stage {stage.get('stage')} is not FINALIZED")
+            raise ValidationError(
+                f"Composite RTC stage {stage.get('stage')} is not FINALIZED",
+                code="RTC_FINALIZE_STATE_INVALID",
+            )
         return "FINALIZED", str(normalized), None
     if stage.get("kind") == "PARTITIONED_PLAN":
         child = resolve_persisted_path(
@@ -749,13 +776,19 @@ def _composite_stage_result(config: EcosystemConfig, stage: dict[str, Any]) -> t
         if child_plan.get("status") == "FINALIZED":
             aggregate = child_plan.get("aggregate_path")
             if not aggregate:
-                raise ValidationError("Finalized partition plan is missing aggregate_path")
+                raise ValidationError(
+                    "Finalized partition plan is missing aggregate_path",
+                    code="RTC_FINALIZE_STATE_INVALID",
+                )
             return "FINALIZED", str(aggregate), None
         continuation = _continue_partitioned_plan(config, child)
         if continuation.get("status") == "READY_TO_AGGREGATE":
             continuation["aggregate_plan_path"] = str(child)
         return "PENDING", None, continuation
-    raise ValidationError(f"Unsupported composite RTC stage kind: {stage.get('kind')}")
+    raise ValidationError(
+        f"Unsupported composite RTC stage kind: {stage.get('kind')}",
+        code="RTC_FINALIZE_STATE_INVALID",
+    )
 
 
 
@@ -872,7 +905,10 @@ def _finalize_composite_rtc(config: EcosystemConfig, path: Path, plan: dict[str,
             stage_results.append({"stage": stage.get("stage"), "result_path": result_path, "status": NOT_ASSESSED})
             continue
         if state != "FINALIZED" or not result_path:
-            raise ValidationError("Cannot finalize composite RTC before every created stage is FINALIZED")
+            raise ValidationError(
+                "Cannot finalize composite RTC before every created stage is FINALIZED",
+                code="RTC_FINALIZE_STATE_INVALID",
+            )
         result = _load_object(Path(result_path), f"composite result for {stage.get('stage')}")
         execution_sources.append(result)
         stage_results.append({"stage": stage.get("stage"), "result_path": result_path})
@@ -957,7 +993,10 @@ def _finalize_composite_rtc(config: EcosystemConfig, path: Path, plan: dict[str,
     )
     coverage_refs = [ref for ref in coverage_refs if ref not in set(not_assessed_refs)]
     if not coverage_refs and not not_assessed_refs:
-        raise ValidationError("Composite RTC finalization is missing meaning-stage coordinate coverage")
+        raise ValidationError(
+            "Composite RTC finalization is missing meaning-stage coordinate coverage",
+            code="RTC_FINALIZE_STATE_INVALID",
+        )
     source_issue_rows = unique_source_text_issues(source_issue_rows)
     document = {
         "schema_version": "2.0",
@@ -1033,7 +1072,7 @@ def _continue_rtc_composite(config: EcosystemConfig, path: Path, plan: dict[str,
     """Advance one composite RTC plan by exactly one governed stage/action."""
     stages = plan.get("stages")
     if not isinstance(stages, list) or not stages or any(not isinstance(item, dict) for item in stages):
-        raise ValidationError("Composite RTC plan has no valid stage inventory")
+        raise ValidationError("Composite RTC plan has no valid stage inventory", code="RUN_PLAN_STATE_INVALID")
     current = stages[-1]
     state, result_path, continuation = _composite_stage_result(config, current)
     stage_name = str(current.get("stage"))
@@ -1138,7 +1177,7 @@ def _continue_rtc_composite(config: EcosystemConfig, path: Path, plan: dict[str,
     elif stage_name == "SELECTIVE_OL_ADJUDICATION":
         return _finalize_composite_rtc(config, path, plan)
     else:
-        raise ValidationError(f"Unsupported composite RTC stage: {stage_name}")
+        raise ValidationError(f"Unsupported composite RTC stage: {stage_name}", code="RUN_PLAN_STATE_INVALID")
 
     from .act_tasks import create_act_task, stage_record
     result = create_act_task(
@@ -1174,7 +1213,10 @@ def _continue_rtc_composite(config: EcosystemConfig, path: Path, plan: dict[str,
     atomic_write_json(path, plan)
     new_state, _, new_continuation = _composite_stage_result(config, new_stage)
     if new_state == "FINALIZED":
-        raise ValidationError("New composite RTC stage unexpectedly finalized before execution")
+        raise ValidationError(
+            "New composite RTC stage unexpectedly finalized before execution",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     assert new_continuation is not None
     return {**new_continuation, "plan_id": plan.get("plan_id"), "plan_path": str(path), "composite_stage": next_stage}
 
@@ -1185,15 +1227,24 @@ def continue_analysis_plan(config: EcosystemConfig, plan_path: Path) -> dict[str
     plan = _load_object(path, "analysis continuation plan")
     job_id = str(plan.get("job_id", "")).strip()
     if not job_id:
-        raise ValidationError("Analysis continuation plan is missing canonical Job identity")
+        raise ValidationError(
+            "Analysis continuation plan is missing canonical Job identity",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     store = JobStore(config.root, config.settings_path)
     job = store.load_job(job_id)
     workflow = str(plan.get("workflow") or "").strip().lower()
     if not is_analysis_workflow(job.runtime_tool) or workflow != job.runtime_tool:
-        raise ValidationError("Analysis continuation plan does not match its owning Job workflow")
+        raise ValidationError(
+            "Analysis continuation plan does not match its owning Job workflow",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     config = load_ecosystem(store.ensure_runtime_files(job))
     if not plan_is_governed(config.workflow(workflow), path):
-        raise ValidationError("Analysis continuation plan must be inside the governed plans directory")
+        raise ValidationError(
+            "Analysis continuation plan must be inside the governed plans directory",
+            code="RUN_PLAN_STATE_INVALID",
+        )
     if plan.get("plan_type") in {"RTC_COMPOSITE", "SAW_RTC_COMPOSITE"}:
         if plan.get("status") == "FINALIZED":
             plan = _ensure_finalized_report_layout(config, path, plan)

@@ -87,13 +87,13 @@ def load_llm_settings(root: Path) -> dict[str, Any]:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid LLM settings: {path}: {exc}") from exc
+        raise ConfigurationError(f"Invalid LLM settings: {path}: {exc}", code="LLM_SETTINGS_INVALID") from exc
     if not isinstance(raw, dict):
-        raise ConfigurationError("LLM settings root must be an object")
+        raise ConfigurationError("LLM settings root must be an object", code="LLM_SETTINGS_INVALID")
     merged = json.loads(json.dumps(DEFAULT_LLM_SETTINGS))
     selected = str(raw.get("selected_provider", merged["selected_provider"])).strip().lower()
     if selected not in PROVIDER_IDS:
-        raise ConfigurationError(f"Unsupported selected LLM provider: {selected}")
+        raise ConfigurationError(f"Unsupported selected LLM provider: {selected}", code="LLM_SETTINGS_INVALID")
     # A selection the current build policy does not enable normalizes to CODEX while
     # retaining non-secret provisioning settings.
     merged["selected_provider"] = selected if provider_is_enabled(selected) else "codex"
@@ -137,7 +137,10 @@ def load_llm_settings(root: Path) -> dict[str, Any]:
         if isinstance(item, dict):
             text_keys.update(str(key).casefold() for key in item.keys())
     if forbidden.intersection(text_keys):
-        raise ConfigurationError("SAGE LLM settings must not contain API keys, tokens, or secrets")
+        raise ConfigurationError(
+            "SAGE LLM settings must not contain API keys, tokens, or secrets",
+            code="LLM_SETTINGS_INVALID",
+        )
     return merged
 
 
@@ -145,7 +148,10 @@ def _work_unit_size(value: Any) -> str:
     """Return a validated S/M/L work-unit size."""
     size = str(value or "").strip().upper()
     if size not in WORK_UNIT_SIZES:
-        raise ConfigurationError(f"Work-unit size must be one of {', '.join(WORK_UNIT_SIZES)}: {value!r}")
+        raise ConfigurationError(
+            f"Work-unit size must be one of {', '.join(WORK_UNIT_SIZES)}: {value!r}",
+            code="LLM_SETTINGS_INVALID",
+        )
     return size
 
 

@@ -480,7 +480,10 @@ def _partition_act_request(
         family = "GREEK" if stc_authority_family(scope.book) == "GRK" else "HEBREW"
         ol_project_id = str(bound.bindings.get(f"original_language_{family.lower()}") or "")
         if not ol_project_id or ol_project_id not in compiled:
-            raise ValidationError("Original-Language Review lacks the testament-appropriate governed authority")
+            raise ValidationError(
+                "Original-Language Review lacks the testament-appropriate governed authority",
+                code="OL_SOURCE_UNAVAILABLE",
+            )
         ol_records = records_from_project_result(
             ol_project_id, compiled[ol_project_id], resource_role=f"ORIGINAL_LANGUAGE_{family}"
         )
@@ -673,7 +676,7 @@ def create_act_task(
     review_portion_scope = str(review_portion_scope or "").strip() or None
     parent_review_portion_id = str(parent_review_portion_id or "").strip() or None
     if workflow not in ACT_OPERATIONS or operation not in ACT_OPERATIONS[workflow]:
-        raise ValidationError(f"Unsupported ACT operation: {workflow}/{operation}")
+        raise ValidationError(f"Unsupported ACT operation: {workflow}/{operation}", code="TASK_CREATE_CONTRACT_INVALID")
     if workflow == "nca" and operation == "numbers":
         if not job_id or not run_id:
             raise ValidationError(
@@ -702,7 +705,7 @@ def create_act_task(
     if rtc_stage is not None:
         rtc_stage = rtc_stage.strip().upper()
         if workflow not in {"rtc", "saw"} or operation != "rtc" or rtc_stage not in RTC_STAGES:
-            raise ValidationError(f"Unsupported internal RTC stage: {rtc_stage}")
+            raise ValidationError(f"Unsupported internal RTC stage: {rtc_stage}", code="TASK_CREATE_CONTRACT_INVALID")
     if workflow in {"rtc", "saw"} and operation == "rtc":
         rtc_planner_version = str(
             rtc_planner_version or RTC_PLANNER_VERSION
@@ -717,7 +720,7 @@ def create_act_task(
                 next_action="Resume with a supported SAGE release or rebuild and approve the Run plan.",
             )
     elif rtc_planner_version is not None:
-        raise ValidationError("RTC planner version is valid only for an RTC task")
+        raise ValidationError("RTC planner version is valid only for an RTC task", code="TASK_CREATE_CONTRACT_INVALID")
     if is_analysis_workflow(workflow) and operation == "stc":
         stc_planner_version = str(
             stc_planner_version or STC_PLANNER_VERSION
@@ -732,21 +735,30 @@ def create_act_task(
                 next_action="Resume with a supported SAGE release or rebuild the STC Run plan.",
             )
     elif stc_planner_version is not None:
-        raise ValidationError("STC planner version is valid only for an STC task")
+        raise ValidationError("STC planner version is valid only for an STC task", code="TASK_CREATE_CONTRACT_INVALID")
     focus = focus.strip() if isinstance(focus, str) and focus.strip() else None
     if focus and ("\n" in focus or len(focus) > 600):
-        raise ValidationError("--focus must be one bounded single-line question of at most 600 characters")
+        raise ValidationError(
+            "--focus must be one bounded single-line question of at most 600 characters",
+            code="TASK_CREATE_CONTRACT_INVALID",
+        )
     if operation in {"focused", "ol"} and not focus:
-        raise ValidationError(f"{_analysis_identity(workflow)} {operation} requires --focus with one bounded question")
+        raise ValidationError(
+            f"{_analysis_identity(workflow)} {operation} requires --focus with one bounded question",
+            code="TASK_CREATE_CONTRACT_INVALID",
+        )
     if operation not in {"focused", "ol"} and focus:
-        raise ValidationError(f"--focus is not valid for {workflow}/{operation}")
+        raise ValidationError(f"--focus is not valid for {workflow}/{operation}", code="TASK_CREATE_CONTRACT_INVALID")
     normalized_check_type = check_type.strip().upper() if isinstance(check_type, str) and check_type.strip() else None
     if operation == "focused":
         normalized_check_type = normalized_check_type or "CUSTOM_BOUNDED_CHECK"
         if normalized_check_type not in LEGACY_TARGETED_CHECK_TYPES:
-            raise ValidationError(f"Unsupported Targeted Check type: {normalized_check_type}")
+            raise ValidationError(
+                f"Unsupported Targeted Check type: {normalized_check_type}",
+                code="TASK_CREATE_CONTRACT_INVALID",
+            )
     elif normalized_check_type:
-        raise ValidationError("--type is valid only for legacy Targeted Checks")
+        raise ValidationError("--type is valid only for legacy Targeted Checks", code="TASK_CREATE_CONTRACT_INVALID")
 
     scope = validate_scripture_scope(scope_value, workflow=workflow, operation=operation)
     portion_values = (
@@ -809,15 +821,22 @@ def create_act_task(
     if context_references:
         if not is_analysis_workflow(workflow) or not parent_plan_id or not work_unit_id:
             raise ValidationError(
-                "Context-only references are reserved for controller-generated analysis work units"
+                "Context-only references are reserved for controller-generated analysis work units",
+                code="TASK_CREATE_CONTRACT_INVALID",
             )
         parsed_context = (*parsed_context_before, *parsed_context_after)
         if any(value.book != scope.book for value in parsed_context):
-            raise ValidationError("Context-only references must remain in the primary scope book")
+            raise ValidationError(
+                "Context-only references must remain in the primary scope book",
+                code="TASK_CREATE_CONTRACT_INVALID",
+            )
         if scope.start_chapter is None or scope.start_verse is None:
-            raise ValidationError("A context-bearing child work unit must have a verse-bounded primary scope")
+            raise ValidationError(
+                "A context-bearing child work unit must have a verse-bounded primary scope",
+                code="TASK_CREATE_CONTRACT_INVALID",
+            )
         if any(value.start_chapter is None or value.start_verse is None for value in parsed_context):
-            raise ValidationError("Context-only references must be verse bounded")
+            raise ValidationError("Context-only references must be verse bounded", code="TASK_CREATE_CONTRACT_INVALID")
         primary_start = (scope.start_chapter, scope.start_verse)
         primary_end = (
             scope.end_chapter or scope.start_chapter,
@@ -828,12 +847,18 @@ def create_act_task(
             >= primary_start
             for value in parsed_context_before
         ):
-            raise ValidationError("Context-before references must precede the primary scope")
+            raise ValidationError(
+                "Context-before references must precede the primary scope",
+                code="TASK_CREATE_CONTRACT_INVALID",
+            )
         if any(
             (value.start_chapter, value.start_verse) <= primary_end
             for value in parsed_context_after
         ):
-            raise ValidationError("Context-after references must follow the primary scope")
+            raise ValidationError(
+                "Context-after references must follow the primary scope",
+                code="TASK_CREATE_CONTRACT_INVALID",
+            )
     job_id, run_id, lexical_donor_id = _ensure_task_context(
         config,
         workflow=workflow,
@@ -1494,7 +1519,10 @@ def create_act_task(
             )
             packet_records["output_project"]["evidence_id"] = "WIP"
         elif is_analysis_workflow(workflow):
-            raise ValidationError(f"{workflow.upper()} WIP has no bounded Scripture input")
+            raise ValidationError(
+                f"{workflow.upper()} WIP has no bounded Scripture input",
+                code="SCOPE_ABSENT_FROM_SOURCE",
+            )
         if target_semantic_usfm is not None:
             target_model_packet = packet_root / ("staged-target.sfm" if predecessor else "wip.sfm")
             atomic_write_text(target_model_packet, target_semantic_usfm)
@@ -1505,7 +1533,10 @@ def create_act_task(
         context_wip_model_packet: Path | None = None
         if context_references:
             if output_file is None:
-                raise ValidationError("Analysis context routing requires a WIP Scripture file")
+                raise ValidationError(
+                    "Analysis context routing requires a WIP Scripture file",
+                    code="PROJECT_BOOK_FILE_MISSING",
+                )
             context_wip_packet = packet_root / "context-wip.usj.json"
             packet_records["context_output_project"], context_wip_semantic_usfm = _write_reference_inventory_usj_packet(
                 output_file,
@@ -1693,7 +1724,10 @@ def create_act_task(
         conditional_paths: list[Path] = []
         if conditional_ol and ol_packet is not None and ol_project is not None:
             if ol_model_packet is None:
-                raise ValidationError("Conditional OL routing lacks bounded SFM evidence")
+                raise ValidationError(
+                    "Conditional OL routing lacks bounded SFM evidence",
+                    code="TASK_CREATE_CONTRACT_INVALID",
+                )
             conditional_paths.append(ol_model_packet)
             if ol_authority_profile_path is not None:
                 conditional_paths.append(ol_authority_profile_path)
@@ -1728,13 +1762,22 @@ def create_act_task(
                     or plan_is_governed(config.workflow(workflow), source_path.parent)
                 )
                 if not allowed_parent or not source_path.is_file():
-                    raise ValidationError("RTC predecessor evidence is not governed or is missing")
+                    raise ValidationError(
+                        "RTC predecessor evidence is not governed or is missing",
+                        code="RTC_PREDECESSOR_EVIDENCE_INVALID",
+                    )
                 try:
                     predecessor_document = json.loads(source_path.read_text(encoding="utf-8"))
                 except (OSError, json.JSONDecodeError) as exc:
-                    raise ValidationError("RTC predecessor evidence must be a governed JSON result") from exc
+                    raise ValidationError(
+                        "RTC predecessor evidence must be a governed JSON result",
+                        code="RTC_PREDECESSOR_EVIDENCE_INVALID",
+                    ) from exc
                 if not isinstance(predecessor_document, dict):
-                    raise ValidationError("RTC predecessor evidence must be a JSON object")
+                    raise ValidationError(
+                        "RTC predecessor evidence must be a JSON object",
+                        code="RTC_PREDECESSOR_EVIDENCE_INVALID",
+                    )
                 if str(predecessor_document.get("job_id", "")) != job_id:
                     raise ValidationError(
                         "RTC predecessor belongs to a different Job",
@@ -2037,7 +2080,10 @@ def create_act_task(
             ]
             target_contract_profile = target_profile or _project_grammar_profile(config, output)
             if target_contract_profile is None:
-                raise ValidationError(f"BIC target {output.project_id} has no target grammar profile")
+                raise ValidationError(
+                    f"BIC target {output.project_id} has no target grammar profile",
+                    code="LINGUISTIC_PROFILE_MISSING",
+                )
             bic_evidence_cohort = _bic_evidence_cohort(
                 job_id=job_id,
                 source=source,

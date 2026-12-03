@@ -43,7 +43,10 @@ def _selection(value: Mapping[str, Any]) -> dict[str, str]:
     result = {field: str(value.get(field) or "").strip() for field in required}
     missing = [field for field, item in result.items() if not item]
     if missing:
-        raise ConfigurationError("Routing override selection is missing: " + ", ".join(missing))
+        raise ConfigurationError(
+            "Routing override selection is missing: " + ", ".join(missing),
+            code="ROUTING_OVERRIDE_INVALID",
+        )
     return result
 
 
@@ -55,15 +58,24 @@ def load_global_override(root: Path) -> dict[str, Any] | None:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        raise ConfigurationError(f"Invalid model routing override: {path}: {exc}") from exc
+        raise ConfigurationError(
+            f"Invalid model routing override: {path}: {exc}",
+            code="ROUTING_OVERRIDE_INVALID",
+        ) from exc
     if not isinstance(value, dict) or value.get("schema_version") != "1.0":
-        raise ConfigurationError("Model routing override must use schema_version 1.0")
+        raise ConfigurationError("Model routing override must use schema_version 1.0", code="ROUTING_OVERRIDE_INVALID")
     if value.get("routing_mode") != "GLOBAL_OVERRIDE":
-        raise ConfigurationError("Model routing override routing_mode must be GLOBAL_OVERRIDE")
+        raise ConfigurationError(
+            "Model routing override routing_mode must be GLOBAL_OVERRIDE",
+            code="ROUTING_OVERRIDE_INVALID",
+        )
     value["selection"] = _selection(value.get("selection") or {})
     skills = value.get("qualified_skills")
     if not isinstance(skills, list) or any(not isinstance(item, str) for item in skills):
-        raise ConfigurationError("Model routing override qualified_skills must be a list of Skill IDs")
+        raise ConfigurationError(
+            "Model routing override qualified_skills must be a list of Skill IDs",
+            code="ROUTING_OVERRIDE_INVALID",
+        )
     return value
 
 

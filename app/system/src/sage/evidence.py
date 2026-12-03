@@ -66,31 +66,55 @@ class EvidencePolicy:
             if name in data:
                 raw = data[name]
                 if not isinstance(raw, int) or raw < 0:
-                    raise ValidationError(f"Evidence policy {name} must be a nonnegative integer")
+                    raise ValidationError(
+                        f"Evidence policy {name} must be a nonnegative integer",
+                        code="EVIDENCE_POLICY_CONFIG_INVALID",
+                    )
                 fields[name] = raw
         if "allow_cross_chapter_units" in data:
             if not isinstance(data["allow_cross_chapter_units"], bool):
-                raise ValidationError("Evidence policy allow_cross_chapter_units must be boolean")
+                raise ValidationError(
+                    "Evidence policy allow_cross_chapter_units must be boolean",
+                    code="EVIDENCE_POLICY_CONFIG_INVALID",
+                )
             fields["allow_cross_chapter_units"] = data["allow_cross_chapter_units"]
         policy = cls(**fields)
         if policy.target_estimated_tokens <= 0:
-            raise ValidationError("target_estimated_tokens must be positive")
+            raise ValidationError("target_estimated_tokens must be positive", code="EVIDENCE_POLICY_CONFIG_INVALID")
         if policy.hard_estimated_tokens < policy.target_estimated_tokens:
-            raise ValidationError("hard_estimated_tokens must not be below target_estimated_tokens")
+            raise ValidationError(
+                "hard_estimated_tokens must not be below target_estimated_tokens",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         if policy.minimum_target_tokens > policy.target_estimated_tokens:
-            raise ValidationError("minimum_target_tokens must not exceed target_estimated_tokens")
+            raise ValidationError(
+                "minimum_target_tokens must not exceed target_estimated_tokens",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         if policy.preferred_max_estimated_tokens and policy.preferred_max_estimated_tokens < policy.target_estimated_tokens:
-            raise ValidationError("preferred_max_estimated_tokens must not be below target_estimated_tokens")
+            raise ValidationError(
+                "preferred_max_estimated_tokens must not be below target_estimated_tokens",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         if policy.preferred_max_estimated_tokens > policy.hard_estimated_tokens:
-            raise ValidationError("preferred_max_estimated_tokens must not exceed hard_estimated_tokens")
+            raise ValidationError(
+                "preferred_max_estimated_tokens must not exceed hard_estimated_tokens",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         if policy.hard_serialized_bytes <= 0:
-            raise ValidationError("hard_serialized_bytes must be positive")
+            raise ValidationError("hard_serialized_bytes must be positive", code="EVIDENCE_POLICY_CONFIG_INVALID")
         if policy.maximum_primary_verse_units <= 0:
-            raise ValidationError("maximum_primary_verse_units must be positive")
+            raise ValidationError("maximum_primary_verse_units must be positive", code="EVIDENCE_POLICY_CONFIG_INVALID")
         if policy.maximum_primary_discourse_units < 0:
-            raise ValidationError("maximum_primary_discourse_units must be nonnegative")
+            raise ValidationError(
+                "maximum_primary_discourse_units must be nonnegative",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         if policy.preferred_primary_discourse_units < 0:
-            raise ValidationError("preferred_primary_discourse_units must be nonnegative")
+            raise ValidationError(
+                "preferred_primary_discourse_units must be nonnegative",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         return policy
 
     def to_dict(self) -> dict[str, Any]:
@@ -148,7 +172,7 @@ class RTCSizingPolicy:
     def from_mapping(cls, value: Mapping[str, Any] | None) -> "RTCSizingPolicy":
         """Load the SFM-only RTC policy and reject contradictory limits up front."""
         if not isinstance(value, Mapping):
-            raise ConfigurationError("RTC sizing must be a mapping")
+            raise ConfigurationError("RTC sizing must be a mapping", code="EVIDENCE_POLICY_CONFIG_INVALID")
         integer_fields = (
             "wip_target_min_tokens",
             "wip_target_max_tokens",
@@ -159,23 +183,36 @@ class RTCSizingPolicy:
         missing = [name for name in ("estimator", *integer_fields) if name not in value]
         if missing:
             raise ConfigurationError(
-                "RTC sizing is missing required parameters: " + ", ".join(missing)
+                "RTC sizing is missing required parameters: " + ", ".join(missing),
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
             )
         estimator = value.get("estimator")
         if not isinstance(estimator, str) or not estimator.strip():
-            raise ConfigurationError("RTC sizing field estimator must be a nonempty string")
+            raise ConfigurationError(
+                "RTC sizing field estimator must be a nonempty string",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         integers: dict[str, int] = {}
         for name in integer_fields:
             raw = value.get(name)
             if not isinstance(raw, int) or isinstance(raw, bool) or raw <= 0:
-                raise ConfigurationError(f"RTC sizing field {name} must be a positive integer")
+                raise ConfigurationError(
+                    f"RTC sizing field {name} must be a positive integer",
+                    code="EVIDENCE_POLICY_CONFIG_INVALID",
+                )
             integers[name] = raw
         size = str(value.get("work_unit_size", "M"))
         if size not in WORK_UNIT_SIZES:
-            raise ConfigurationError(f"RTC sizing work_unit_size must be one of {', '.join(WORK_UNIT_SIZES)}")
+            raise ConfigurationError(
+                f"RTC sizing work_unit_size must be one of {', '.join(WORK_UNIT_SIZES)}",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         correction = value.get("token_correction", 1.0)
         if not isinstance(correction, (int, float)) or isinstance(correction, bool) or correction < 1.0:
-            raise ConfigurationError("RTC sizing token_correction must be a number >= 1.0")
+            raise ConfigurationError(
+                "RTC sizing token_correction must be a number >= 1.0",
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         # A provider binding is no longer part of the contract: one unified estimator sizes every
         # governed provider. A legacy `provider` key is accepted and ignored.
         policy = cls(
@@ -192,7 +229,10 @@ class RTCSizingPolicy:
         if policy.wip_hard_exclusive_tokens > policy.route_hard_max_tokens:
             failures.append("WIP hard maximum exceeds the routed-SFM review-item maximum")
         if failures:
-            raise ConfigurationError("Invalid RTC sizing: " + "; ".join(failures))
+            raise ConfigurationError(
+                "Invalid RTC sizing: " + "; ".join(failures),
+                code="EVIDENCE_POLICY_CONFIG_INVALID",
+            )
         return policy
 
     def to_dict(self) -> dict[str, Any]:
@@ -261,7 +301,8 @@ class RTCSizingPolicy:
         active = provider.strip().lower()
         if active not in GOVERNED_CLI_PROVIDER_IDS:
             raise ConfigurationError(
-                f"RTC sizing needs a governed workflow provider, but the active provider is {active or 'not configured'}"
+                f"RTC sizing needs a governed workflow provider, but the active provider is {active or 'not configured'}",
+                code="RTC_SIZING_PROVIDER_UNSUPPORTED",
             )
 
     def enforce_route(

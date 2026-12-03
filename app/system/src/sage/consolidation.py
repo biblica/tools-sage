@@ -49,10 +49,13 @@ def _unique_rows(documents: Sequence[Mapping[str, Any]], field: str) -> list[dic
     for document in documents:
         raw = document.get(field, [])
         if not isinstance(raw, list):
-            raise ValidationError(f"Consolidation input {field} must be a list")
+            raise ValidationError(f"Consolidation input {field} must be a list", code="CONSOLIDATION_INPUT_INVALID")
         for item in raw:
             if not isinstance(item, Mapping):
-                raise ValidationError(f"Consolidation input {field} contains a non-object")
+                raise ValidationError(
+                    f"Consolidation input {field} contains a non-object",
+                    code="CONSOLIDATION_INPUT_INVALID",
+                )
             marker = _canonical(item)
             if marker not in seen:
                 seen.add(marker)
@@ -67,30 +70,45 @@ def consolidate_result_documents(
 ) -> dict[str, Any]:
     """Return one chapter report record without mutating any source document."""
     if not documents:
-        raise ValidationError("Consolidation requires at least one finalized result document")
+        raise ValidationError(
+            "Consolidation requires at least one finalized result document",
+            code="CONSOLIDATION_INPUT_INVALID",
+        )
     # Validate identity before reading individual records so mixed Jobs/scopes fail closed.
     normalised = [deepcopy(dict(document)) for document in documents]
     scopes = {str(document.get("scope", "")).strip().upper() for document in normalised}
     scopes.discard("")
     if len(scopes) != 1:
-        raise ValidationError("Consolidation inputs must use one identical Book/chapter scope")
+        raise ValidationError(
+            "Consolidation inputs must use one identical Book/chapter scope",
+            code="CONSOLIDATION_INPUT_INVALID",
+        )
     operations = {str(document.get("operation", "")).strip().lower() for document in normalised}
     operations.discard("")
     if len(operations) != 1:
-        raise ValidationError("Consolidation inputs must use one compatible operation")
+        raise ValidationError(
+            "Consolidation inputs must use one compatible operation",
+            code="CONSOLIDATION_INPUT_INVALID",
+        )
     job_ids = {str(document.get("job_id", "")).strip() for document in normalised}
     job_ids.discard("")
     if len(job_ids) > 1:
-        raise ValidationError("Consolidation inputs must belong to one Job")
+        raise ValidationError("Consolidation inputs must belong to one Job", code="CONSOLIDATION_INPUT_INVALID")
 
     sources = list(source_paths or [])
     if sources and len(sources) != len(normalised):
-        raise ValidationError("Consolidation source-path inventory does not match its documents")
+        raise ValidationError(
+            "Consolidation source-path inventory does not match its documents",
+            code="CONSOLIDATION_INPUT_INVALID",
+        )
     provenance: list[dict[str, Any]] = []
     for index, document in enumerate(normalised):
         source = sources[index].expanduser().resolve() if sources else None
         if source is not None and not source.is_file():
-            raise ValidationError(f"Consolidation source result is missing: {source}")
+            raise ValidationError(
+                f"Consolidation source result is missing: {source}",
+                code="CONSOLIDATION_INPUT_INVALID",
+            )
         provenance.append(
             {
                 "task_id": str(document.get("task_id", "")),
@@ -109,7 +127,10 @@ def consolidate_result_documents(
     for document_index, document in enumerate(normalised):
         findings = document.get("findings", [])
         if not isinstance(findings, list) or any(not isinstance(item, Mapping) for item in findings):
-            raise ValidationError("Consolidation input findings must be a list of objects")
+            raise ValidationError(
+                "Consolidation input findings must be a list of objects",
+                code="CONSOLIDATION_INPUT_INVALID",
+            )
         for finding in findings:
             row = dict(finding)
             if not isinstance(row.get("execution_route"), Mapping) and isinstance(

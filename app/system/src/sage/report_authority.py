@@ -54,10 +54,13 @@ def authority_header(
 ) -> tuple[str, ...]:
     """Render explicit Project/snapshot/comparison authority for one analysis Run."""
     if job.tool not in {"rtc", "stc", "saw"}:
-        raise ValidationError("Authority headers are available only for RTC/STC analysis")
+        raise ValidationError(
+            "Authority headers are available only for RTC/STC analysis",
+            code="REPORT_PUBLICATION_INVALID",
+        )
     operation = str(run.operation or job.tool).strip().upper()
     if operation not in {"RTC", "STC"}:
-        raise ValidationError(f"Unsupported analysis report operation: {operation}")
+        raise ValidationError(f"Unsupported analysis report operation: {operation}", code="REPORT_PUBLICATION_INVALID")
     values = dict(fingerprints or {})
     snapshot = dict(job.wip_snapshot or {})
     wip_id = str(job.bindings.get("wip") or snapshot.get("project_id") or "NOT RECORDED")
@@ -74,7 +77,7 @@ def authority_header(
     ]
     normalized_family = str(family or "").strip().upper()
     if normalized_family and normalized_family not in {"GRK", "HEB"}:
-        raise ValidationError(f"Unsupported original-language authority: {family}")
+        raise ValidationError(f"Unsupported original-language authority: {family}", code="REPORT_PUBLICATION_INVALID")
     if operation == "RTC":
         reference = str(job.bindings.get("reference") or "NOT RECORDED")
         lines.extend(
@@ -97,7 +100,10 @@ def authority_header(
             )
     else:
         if not normalized_family:
-            raise ValidationError("STC report requires exact GRK or HEB authority identity")
+            raise ValidationError(
+                "STC report requires exact GRK or HEB authority identity",
+                code="REPORT_PUBLICATION_INVALID",
+            )
         lines.extend(
             [
                 _field("Original-language authority", normalized_family),
@@ -120,9 +126,9 @@ def _chapter_root(reports_root: Path, job: Job, book: str, chapter: int) -> Path
     """Validate a Scripture coordinate and locate its canonical report directory."""
     code = str(book).strip().upper()
     if not _BOOK_RE.fullmatch(code):
-        raise ValidationError(f"Invalid canonical report Book code: {book!r}")
+        raise ValidationError(f"Invalid canonical report Book code: {book!r}", code="REPORT_PUBLICATION_INVALID")
     if not isinstance(chapter, int) or chapter < 1 or chapter > 999:
-        raise ValidationError(f"Invalid canonical report chapter: {chapter!r}")
+        raise ValidationError(f"Invalid canonical report chapter: {chapter!r}", code="REPORT_PUBLICATION_INVALID")
     return reports_root / job.job_id / code / f"{chapter:03d}"
 
 
@@ -130,7 +136,7 @@ def report_stem(run: Run, book: str, chapter: int) -> str:
     """Return the canonical Run/Book/chapter report stem."""
     code = str(book).strip().upper()
     if not _BOOK_RE.fullmatch(code) or chapter < 1 or chapter > 999:
-        raise ValidationError("Invalid canonical report coordinate")
+        raise ValidationError("Invalid canonical report coordinate", code="REPORT_PUBLICATION_INVALID")
     return f"{run.run_id}_{code}-{chapter:03d}"
 
 

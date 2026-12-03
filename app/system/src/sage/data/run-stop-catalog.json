@@ -64,6 +64,20 @@
    ],
    "decision_note": "same guard as LLM_TASK_EVIDENCE_POLICY_INVALID (RS-12)"
   },
+  "ACT_INPUT_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "A file the sealed task reads was deleted after the task was created.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "ACT_INPUT_STALE": {
    "class": "c",
    "retry": false,
@@ -104,6 +118,20 @@
    ],
    "decision_note": "report language changed after the task was sealed"
   },
+  "ACT_TASK_STATE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "The sealed task's control record or manifest is unreadable, no longer open for submission, or malformed.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "ACT_TOTAL_TOKEN_LIMIT_EXCEEDED": {
    "class": "c",
    "retry": false,
@@ -137,6 +165,19 @@
     136
    ]
   },
+  "AGGREGATE_LINEAGE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "A work-unit result belongs to another Job or Run, or its resource fingerprints differ from the plan.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "BIC_CHAIN_NO_PROGRESS": {
    "class": "c",
    "retry": false,
@@ -149,6 +190,19 @@
    ],
    "inventory_rows": [],
    "decision_note": "RS-7: skip the stuck unit"
+  },
+  "BIC_COMMIT_IDENTITY_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A BIC TARGET commit was attempted without its Job and Run identity.",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "BIC_DONOR_TARGET_LANGUAGE_MISMATCH": {
    "class": "n",
@@ -191,6 +245,32 @@
    "inventory_rows": [
     26
    ]
+  },
+  "BIC_INSPECT_ALREADY_COMMITTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "This INSPECT result is already in BIC memory (submitted again after a partial commit).",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "BIC_MEMORY_ID_COLLISION": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "An INSPECT proposal or challenge ID is already used in BIC memory.",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "BIC_OL_MICROSCOPE_BRIDGE_SPLIT": {
    "class": "a",
@@ -346,6 +426,19 @@
     26
    ]
   },
+  "BIC_PROTECTED_CONTRACT_FILE_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A BIC protected contract file (or one of its mirrors) is missing or malformed.",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "BIC_PROTECTED_CONTRACT_HASH_MISMATCH": {
    "class": "c",
    "retry": false,
@@ -388,6 +481,19 @@
    "inventory_rows": [
     27
    ]
+  },
+  "BIC_SELF_CHECK_PREDECESSOR_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "The REWRITE task a SELF-CHECK depends on is missing, unsubmitted, or differs in TARGET, SOURCE, DONOR or scope.",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "BIC_TARGET_REPLACEMENT_DECLINED": {
    "class": "c",
@@ -736,7 +842,7 @@
    "retry": false,
    "proceed": "P7",
    "who_fixes": "DEVELOPER",
-   "cause": "PROTECTED-REWRITE-DETAIL-RULES.md / bic-verb-selection-policy.yml (or a mirror) bytes differ from pin",
+   "cause": "A SAGE configuration check failed without a specific code; the message names the setting.",
    "proceed_means": "NONE-SAFE for REWRITE/SELF-CHECK (altered contract must never reach the model). Proceed may only skip REWRITE/SELF-CHECK for remaining units (keep INSPECT results, coordinates NOT_ASSESSED, TARGET untouched). Terminate reports file, expected/actual sha, PO re-pin needed",
    "modules": [
     "BIC",
@@ -751,7 +857,20 @@
     183,
     196
    ],
-   "decision_note": "generic configuration fault"
+   "decision_note": "generic configuration fault; 2026-12-04: Run-path raises have their own codes; this is the fallback"
+  },
+  "CONSOLIDATION_INPUT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Chapter results to consolidate are missing, malformed, or of different scope, operation or Job.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "CONTENT_BOOK_LEFT_OUT": {
    "class": "a",
@@ -856,6 +975,19 @@
    "inventory_rows": [
     118
    ]
+  },
+  "EVIDENCE_POLICY_CONFIG_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The work-unit sizing or evidence policy settings are invalid.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "EXECUTION_RECEIPT_IDENTITY_MISMATCH": {
    "class": "c",
@@ -976,6 +1108,19 @@
     184
    ],
    "decision_note": "PO Q3"
+  },
+  "GOVERNED_LIST_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A governed BIC memory list file is unreadable or malformed.",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "GRAMMAR_OVERRIDE_DECISION_INVALID": {
    "class": "c",
@@ -1108,6 +1253,32 @@
    ],
    "inventory_rows": [],
    "decision_note": "damaged Run state"
+  },
+  "JOB_NOT_ACTIVE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "The Run's Job is no longer ACTIVE.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "JOB_STATE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The Job's stored configuration is missing, unreadable, or inconsistent.",
+   "proceed_means": null,
+   "modules": [
+    "RUN"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "LANGUAGE_PROFILE_ROLE_NOT_CONFIGURED": {
    "class": "c",
@@ -1483,6 +1654,19 @@
     200
    ]
   },
+  "LLM_SETTINGS_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "The model provider settings are unreadable or name an unsupported provider.",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "LLM_TASK_EVIDENCE_POLICY_INVALID": {
    "class": "c",
    "retry": false,
@@ -1631,6 +1815,19 @@
     199
    ],
    "decision_note": "archive the partial output and redo"
+  },
+  "LLM_TASK_OUTPUT_UNLISTED": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "The task wrote output files its contract does not list.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "LLM_TASK_PATH_INVALID": {
    "class": "c",
@@ -1789,14 +1986,15 @@
    "retry": false,
    "proceed": "P2",
    "who_fixes": "DEVELOPER",
-   "cause": "Re-submission after a partial commit, or ID collision in BIC memory",
+   "cause": "A BIC memory rule was broken without a specific code; the message names the rule.",
    "proceed_means": "If the committed operation matches this task, mark INSPECT COMMITTED and continue; else NOT_ASSESSED and continue",
    "modules": [
     "BIC"
    ],
    "inventory_rows": [
     37
-   ]
+   ],
+   "decision_note": "2026-12-04: Run-path raises have their own codes; this is the fallback"
   },
   "MENU_CONTROLLER_COMMAND_FAILED": {
    "class": "c",
@@ -1830,6 +2028,19 @@
    "inventory_rows": [
     118
    ]
+  },
+  "MODEL_POLICY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "SAGE's model policy file is missing or invalid.",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "MODEL_QUALIFICATION_FAILED": {
    "class": "c",
@@ -2824,6 +3035,19 @@
     105
    ]
   },
+  "OL_SOURCE_UNAVAILABLE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "The original-language source for this book is not configured or not usable.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "OPERATOR_OVERRIDE_STALE": {
    "class": "c",
    "retry": false,
@@ -3148,6 +3372,34 @@
     163
    ]
   },
+  "PROJECT_BOOK_FILE_MISSING": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "A Project has no USFM file for a book in the Run's scope.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "PROJECT_READINESS_CHANGED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "A Project bound to the Job was disabled, moved, or changed role or state (for example the WIP is no longer UNDER_REVIEW or the REFERENCE no longer LOCKED).",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "PROVIDER_EXECUTION_NOT_READY": {
    "class": "b",
    "retry": false,
@@ -3218,6 +3470,19 @@
     191
    ]
   },
+  "QUALIFICATION_EVIDENCE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The model qualification evidence is unreadable or malformed.",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "REASONING_SELECTION_NOT_AVAILABLE": {
    "class": "b",
    "retry": false,
@@ -3229,6 +3494,19 @@
     "SHARED"
    ],
    "inventory_rows": []
+  },
+  "REPORT_PUBLICATION_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "The report cannot be published: its result data, identity or coverage do not reconcile.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "REQUESTED_SCOPE_BLOCKED": {
    "class": "a",
@@ -3273,6 +3551,19 @@
     118
    ]
   },
+  "ROUTING_OVERRIDE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "The model routing override is unreadable or malformed.",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "RTC_APPROVED_PLAN_INVALID": {
    "class": "c",
    "retry": false,
@@ -3315,6 +3606,19 @@
    "inventory_rows": [
     166
    ]
+  },
+  "RTC_FINALIZE_STATE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "A composite RTC stage is not finalized or lacks its aggregate or coverage when the Run is finalized.",
+   "proceed_means": null,
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "RTC_JOB_REQUIRED": {
    "class": "c",
@@ -3473,6 +3777,19 @@
    ],
    "decision_note": "damaged policy"
   },
+  "RTC_PREDECESSOR_EVIDENCE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "An earlier RTC stage's result is missing, not governed, or not a JSON object.",
+   "proceed_means": null,
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "RTC_PREDECESSOR_FINGERPRINT_MISMATCH": {
    "class": "c",
    "retry": false,
@@ -3600,6 +3917,20 @@
     157
    ],
    "decision_note": "damaged Run state"
+  },
+  "RTC_SIZING_PROVIDER_UNSUPPORTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Work-unit sizing needs a governed model provider, and the selected provider is not one.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "RTC_STAGE_CASE_PORTION_MISMATCH": {
    "class": "c",
@@ -3736,6 +4067,60 @@
    ],
    "decision_note": "damaged Run state"
   },
+  "RUN_DRIVER_PROTOCOL_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The controller returned no structured result or an unknown status to the Run driver (internal fault).",
+   "proceed_means": null,
+   "modules": [
+    "RUN"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "RUN_PLAN_STATE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The Run's plan, or a task manifest it names, is missing, unreadable, or not in a state SAGE can continue.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "RUN",
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "RUN_STATE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The Run's stored state is missing, unreadable, or belongs to another Job.",
+   "proceed_means": null,
+   "modules": [
+    "RUN"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "RUN_UPDATE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "SAGE tried to record an unsupported Run update (internal fault).",
+   "proceed_means": null,
+   "modules": [
+    "RUN"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "SAW_TASK_RESULT_INVALID": {
    "class": "a",
    "retry": true,
@@ -3747,6 +4132,32 @@
     "SHARED"
    ],
    "inventory_rows": []
+  },
+  "SCOPE_ABSENT_FROM_SOURCE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "The scope's verses are absent from the Scripture file.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "SCOPE_SPLITS_VERSE_BRIDGE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "The scope cuts through a verse bridge in the Scripture text.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "SECONDARY_REPORT_RENDERING_INVALID": {
    "class": "a",
@@ -3807,6 +4218,20 @@
     124
    ]
   },
+  "SKILL_REGISTRY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The Skill registry, a Skill file or a shared reference is missing or no longer matches its pinned hash.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "SKILL_ROUTE_EVIDENCE_STALE": {
    "class": "c",
    "retry": false,
@@ -3822,6 +4247,71 @@
     155,
     192
    ]
+  },
+  "SOURCE_NO_VERSE_RECORDS": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "The Scripture text for the scope contains no verses.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "SOURCE_UNIT_EMPTY": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "A verse in scope has no text lines in the Scripture file.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "SOURCE_USFM_PARSER_ERROR": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "The Scripture file for this scope has USFM parser errors.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "SOURCE_VERSE_ORDER_INVALID": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Verses in the Scripture text are not in Scripture order.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
+  "SOURCE_VERSE_OVERLAP": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Verses or verse bridges in the Scripture text overlap.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "SQS_ALL_ENDPOINTS_FAILED": {
    "class": "n",
@@ -4280,6 +4770,19 @@
     18
    ]
   },
+  "TASK_CREATE_CONTRACT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "SAGE requested a task its own task contract does not allow (internal fault).",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "TASK_READ_EVIDENCE_CLASS_CONFLICT": {
    "class": "c",
    "retry": false,
@@ -4321,6 +4824,20 @@
    "inventory_rows": [
     194
    ]
+  },
+  "TASK_RUN_CONTEXT_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A task's scope, operation, focus or check type differs from its owning Run.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED",
+    "BIC"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "TASK_SUBMISSION_TAMPERED": {
    "class": "c",
@@ -4370,12 +4887,25 @@
    ],
    "inventory_rows": []
   },
+  "USJ_CACHE_UNREADABLE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P5",
+   "who_fixes": "DEVELOPER",
+   "cause": "The compiled Scripture cache (USJ) is missing or unreadable.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
+  },
   "VALIDATION_ERROR": {
    "class": "c",
    "retry": false,
    "proceed": "P7",
    "who_fixes": "OPERATOR",
-   "cause": "SOURCE or DONOR lacks the book file for the scope",
+   "cause": "A SAGE check failed without a specific code; the message names the check.",
    "proceed_means": null,
    "modules": [
     "BIC",
@@ -4411,7 +4941,7 @@
     207,
     208
    ],
-   "decision_note": "generic: meanings range from source text to damaged state; step 3 gives each raise its own code"
+   "decision_note": "generic: meanings range from source text to damaged state; step 3 gives each raise its own code; 2026-12-04: Run-path raises have their own codes; this is the fallback"
   },
   "WORKFLOW_CONTROLLER_UNAVAILABLE": {
    "class": "c",
@@ -4497,6 +5027,19 @@
     136
    ],
    "decision_note": "finalize what reconciles"
+  },
+  "WORK_UNIT_PLAN_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "The work-unit plan does not cover the scope exactly or its manifest is malformed (internal fault).",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: own code for raises that used a generic base code"
   },
   "WORK_UNIT_RECORD_EXCEEDS_LIMIT": {
    "class": "c",

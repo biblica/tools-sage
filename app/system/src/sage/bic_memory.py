@@ -915,18 +915,19 @@ def submit_inspect_transactionally(
         existing_operations = {str(item.get("operation_id", "")) for item in operations}
         if normalized["operation_id"] in existing_operations:
             raise MemoryGovernanceError(
-                f"INSPECT operation is already committed: {normalized['operation_id']}"
+                f"INSPECT operation is already committed: {normalized['operation_id']}",
+                code="BIC_INSPECT_ALREADY_COMMITTED",
             )
         existing_proposals = {str(item.get("proposal_id", "")) for item in proposals}
         existing_challenges = {str(item.get("challenge_id", "")) for item in challenges}
         if existing_proposals.intersection(
             item["proposal_id"] for item in normalized["proposals"]
         ):
-            raise MemoryGovernanceError("INSPECT proposal ID collision")
+            raise MemoryGovernanceError("INSPECT proposal ID collision", code="BIC_MEMORY_ID_COLLISION")
         if existing_challenges.intersection(
             item["challenge_id"] for item in normalized["challenges"]
         ):
-            raise MemoryGovernanceError("INSPECT challenge ID collision")
+            raise MemoryGovernanceError("INSPECT challenge ID collision", code="BIC_MEMORY_ID_COLLISION")
         # A newer INSPECT of a scope replaces the Job's earlier challenges on the same verses; they stay as history.
         committed_scope = parse_scope(normalized["scope"])
         for row in challenges:
