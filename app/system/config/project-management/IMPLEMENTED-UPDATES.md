@@ -9,6 +9,25 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-003 — NCA publishes a partial report on Terminate Run (stop policy step 3)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 3 of the plan in `reviews/RUN-STOPS-20261203.md`; PO decision: a
+  terminated Run publishes a partial report)
+- **Implemented:** after Terminate Run, NCA executes its sealed task in replay-only mode
+  (`ReplayOnlyModelTasks`: no provider resolved, no model call). Accepted batches are replayed from their
+  checkpoints; every other member is `NOT_ASSESSED` with reason `RUN_TERMINATED`, and no failure is
+  recorded for it. Normal submission and finalization publish the chapter reports, which state that the
+  Run was terminated; finalization leaves the Run's status to the menu, which closes it `TERMINATED`. The
+  route identity is saved at first execution (`validation/nca-route-identity.json`) so the receipt names
+  the route of the accepted evidence; older Runs keep the exception report only
+  (`NCA_TERMINATED_ROUTE_UNKNOWN`, new catalog code). Fixed on the way: SAGE's own numeral reading of a
+  verse without an index entry no longer counts as model evidence that requires a model receipt
+  (`numbers/results.py`, `nca_reporting.py`).
+- **Verification:** full suite 2638 passed, 2 skipped; source audit and schema validation pass.
+- **Not done:** PCC partial report; Proceed families other than P2 (step 5); later-Run reuse.
+
 ### IMP-20261204-002 — BIC leaves out a scope whose task meets a source problem (stop policy step 3, part)
 
 - **Version:** `0.02b1`
