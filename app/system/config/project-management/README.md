@@ -23,6 +23,9 @@ Operator data, Job evidence, or generated reports.
   outcomes.
 - [Release Cleanup](RELEASE-CLEANUP.md) is the repeatable release-closeout checklist and exact
   evidence record.
+- [Reviews](reviews/README.md) holds one living review report per SAGE module; each review pass adds
+  a dated section and updates the module status table. Accepted work from a review still goes into
+  [TODO](TODO.md).
 - `private/` (not shipped; see its README in a source checkout) holds material the public repository must not carry (internal gate
   receipts, tester feedback, analysis quoting WIP or licensed text). Git ignores everything there
   except its README; public records may point to a file there but must not quote it.
