@@ -260,6 +260,9 @@ class CandidateRouteState:
     stale_observed: bool
     adverse_statuses: frozenset[str]
     evidence_present: bool
+    # No live model catalog for any provider the evidence names (signed out, CLI missing):
+    # the evidence cannot be compared, so it is not stale (RS-6).
+    catalog_unavailable: bool = False
 
 
 def _candidate_skill_routes(
@@ -395,7 +398,11 @@ def _candidate_skill_routes(
                 )
 
     candidates.sort(key=lambda item: item[0])
-    if evidence and not exact_evidence_seen:
+    catalog_providers = {status.provider for status in statuses if status.model_capabilities}
+    catalog_unavailable = bool(evidence) and not any(
+        str(row.get("provider") or "") in catalog_providers for row in evidence
+    )
+    if evidence and not exact_evidence_seen and not catalog_unavailable:
         stale_observed = True
     return CandidateRouteState(
         routes=tuple(route for _rank, route in candidates),
@@ -403,6 +410,7 @@ def _candidate_skill_routes(
         stale_observed=stale_observed,
         adverse_statuses=frozenset(adverse_statuses),
         evidence_present=bool(evidence),
+        catalog_unavailable=catalog_unavailable,
     )
 
 
@@ -412,8 +420,18 @@ def _raise_unresolved_skill_route(
     exact_but_unavailable: bool,
     stale_observed: bool,
     adverse_statuses: frozenset[str] = frozenset(),
+    catalog_unavailable: bool = False,
 ) -> None:
     """Raise the most specific fail-closed route resolution error."""
+    if catalog_unavailable:
+        raise ValidationError(
+            f"No model catalog is available for the provider qualified for {skill_id}",
+            code="LLM_PROVIDER_NOT_READY",
+            next_action=(
+                "Check that the provider is installed and signed in (SAGE Setup / system "
+                "configuration), then continue the Run."
+            ),
+        )
     if exact_but_unavailable:
         raise ValidationError(
             f"Qualified route for {skill_id} is not currently available",
@@ -460,6 +478,7 @@ def qualified_skill_routes(
             exact_but_unavailable=state.exact_but_unavailable,
             stale_observed=state.stale_observed,
             adverse_statuses=state.adverse_statuses,
+            catalog_unavailable=state.catalog_unavailable,
         )
     return tuple(
         replace(route, qualification="RECOMMENDED" if index == 0 else "QUALIFIED")
@@ -742,12 +761,13 @@ def resolve_skill_route(
     )
     if state.routes:
         return replace(state.routes[0], qualification="RECOMMENDED")
-    if state.exact_but_unavailable or state.adverse_statuses or state.stale_observed:
+    if state.exact_but_unavailable or state.adverse_statuses or state.stale_observed or state.catalog_unavailable:
         _raise_unresolved_skill_route(
             skill_id,
             exact_but_unavailable=state.exact_but_unavailable,
             stale_observed=state.stale_observed,
             adverse_statuses=state.adverse_statuses,
+            catalog_unavailable=state.catalog_unavailable,
         )
     if state.evidence_present:
         raise ValidationError(

@@ -376,6 +376,23 @@ def test_resolver_marks_changed_skill_evidence_stale(package_root: Path, tmp_pat
     assert caught.value.code == "SKILL_ROUTE_EVIDENCE_STALE"
 
 
+def test_signed_out_provider_is_not_ready_rather_than_stale(package_root: Path, tmp_path: Path) -> None:
+    """RS-6: with no live model catalog (signed out, CLI missing) evidence cannot be stale."""
+    routing = _routing_module()
+    root, skill_sha256, suite_sha256 = _route_workspace(package_root, tmp_path, "rtc")
+    capability = _capability()
+    _write_seed(
+        root, provider="codex", capability=capability,
+        fingerprint=routing.capability_fingerprint(capability), reasoning_id="medium",
+        skill_id="rtc", skill_sha256=skill_sha256, suite_sha256=suite_sha256,
+    )
+
+    with pytest.raises(ValidationError) as caught:
+        routing.resolve_skill_route(root, "rtc", [_status("codex", ready=False)])
+
+    assert caught.value.code == "LLM_PROVIDER_NOT_READY"
+
+
 def test_resolver_rejects_a_qualified_but_unavailable_route(package_root: Path, tmp_path: Path) -> None:
     """Qualified evidence must not hide current provider unavailability."""
     routing = _routing_module()
