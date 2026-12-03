@@ -423,3 +423,29 @@ def test_generated_rewrite_and_self_check_acts_enforce_contract_and_vocabulary(
             "evidence_class": "PROCESS_CONTROL",
         }
     ]
+
+
+def test_altered_protected_contract_reports_its_own_code(tmp_path: Path) -> None:
+    """RS-8: an altered protected contract stops with BIC_PROTECTED_CONTRACT_HASH_MISMATCH, not a generic code."""
+    from types import SimpleNamespace
+
+    from sage.act_common import _load_bic_protected_verb_selection_contract
+    from sage.errors import ConfigurationError
+
+    policy = tmp_path / "system" / "config" / "contracts" / "bic-verb-selection-policy.yml"
+    policy.parent.mkdir(parents=True)
+    policy.write_text("altered: true\n", encoding="utf-8")
+    pin = {
+        "contract": {
+            "id": "BIC-VERB-SELECTION",
+            "baseline": "2.00",
+            "sha256": "0" * 64,
+            "canonical_file": "system/config/contracts/bic-verb-selection-policy.yml",
+        }
+    }
+    (tmp_path / "system" / "config" / "bic-protected-verb-selection-pin.json").write_text(
+        json.dumps(pin), encoding="utf-8"
+    )
+    with pytest.raises(ConfigurationError) as caught:
+        _load_bic_protected_verb_selection_contract(SimpleNamespace(root=tmp_path))
+    assert caught.value.code == "BIC_PROTECTED_CONTRACT_HASH_MISMATCH"

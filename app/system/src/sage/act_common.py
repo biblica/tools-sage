@@ -389,7 +389,8 @@ def _load_bic_protected_rewrite_contract(config: EcosystemConfig) -> dict[str, A
         if actual_sha256 != expected_sha256:
             raise ConfigurationError(
                 f"BIC protected rewrite contract hash mismatch: {value}; "
-                f"expected {expected_sha256}, received {actual_sha256}"
+                f"expected {expected_sha256}, received {actual_sha256}",
+                code="BIC_PROTECTED_CONTRACT_HASH_MISMATCH",  # RS-8
             )
         require_canonical_target_text_vocabulary(
             path.read_text(encoding="utf-8"),
@@ -433,7 +434,8 @@ def _load_bic_protected_verb_selection_contract(config: EcosystemConfig) -> dict
     if actual_sha256 != expected_sha256:
         raise ConfigurationError(
             f"BIC protected verb-selection contract hash mismatch: {canonical_value}; "
-            f"expected {expected_sha256}, received {actual_sha256}"
+            f"expected {expected_sha256}, received {actual_sha256}",
+            code="BIC_PROTECTED_CONTRACT_HASH_MISMATCH",  # RS-8
         )
     return {
         "id": contract_id,
