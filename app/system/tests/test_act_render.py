@@ -136,3 +136,61 @@ def test_nca_skill_names_its_capsule_as_what_the_model_receives() -> None:
     assert "`nca_phase_instruction`" in text and "are not sent to the model" in text
     assert "`references/TARGET-EXTRACTION-CONTRACT.md`, then `references/COUNTING-CONVENTION.md`" in text
     assert "Execute only the" not in text
+
+
+def _rtc_comparison_brief(checks: dict[str, bool] | None = None) -> list[str]:
+    """Render the REFERENCE_TEXT_COMPARISON steps for one sealed check policy."""
+    return process_brief_lines(
+        workflow="rtc",
+        operation="rtc",
+        rtc_stage="REFERENCE_TEXT_COMPARISON",
+        rtc_policy={"checks": checks} if checks is not None else None,
+        ol_referral_contract=None,
+        output_project_id="usWIP",
+        source_project_id="usNIVv2",
+    )
+
+
+def test_rtc_brief_defines_every_category_of_every_enabled_check_on_its_own_line() -> None:
+    """Review RTC-2 (PO 2026-12-03): the model gets one definition line per category, under its check."""
+    from sage.rtc_policy import CATEGORY_CHECKS, DEFAULT_CHECKS
+
+    lines = _rtc_comparison_brief()
+    for check in DEFAULT_CHECKS:
+        assert f"   `{check}`:" in lines
+    for category in CATEGORY_CHECKS:
+        assert sum(1 for line in lines if line.startswith(f"   - {category}: ")) == 1
+    assert "   Not checked in this Run: none. Report nothing for the categories of a check that is not checked." in lines
+    numbers = [int(match.group(1)) for line in lines if (match := re.match(r"(\d+)\. ", line))]
+    assert numbers == list(range(1, len(numbers) + 1))
+
+
+def test_rtc_brief_leaves_out_a_disabled_check_and_names_it() -> None:
+    """A disabled check's categories are not defined, and the brief says the check is not run."""
+    lines = _rtc_comparison_brief({"consistency": False, "language_readability": False})
+    text = "\n".join(lines)
+    assert "   - TERMINOLOGY:" not in text and "   - READABILITY:" not in text
+    assert "   - QUOTATION:" in text and "   - PARTICIPANT_REFERENCE:" in text
+    assert "Not checked in this Run: `language_readability`, `consistency`." in text
+
+
+def test_rtc_category_map_follows_the_po_decision() -> None:
+    """Quotation and participant reference belong to meaning; consistency keeps terminology only."""
+    from sage.rtc_policy import CATEGORY_CHECKS
+
+    assert CATEGORY_CHECKS["QUOTATION"] == "translation_meaning"
+    assert CATEGORY_CHECKS["PARTICIPANT_REFERENCE"] == "translation_meaning"
+    assert CATEGORY_CHECKS["READABILITY"] == "language_readability"
+    assert [name for name, check in CATEGORY_CHECKS.items() if check == "consistency"] == ["TERMINOLOGY"]
+    assert "OTHER" not in CATEGORY_CHECKS
+
+
+def test_readability_is_a_schema_category_that_needs_no_grammar_rule() -> None:
+    """READABILITY reports an awkward but grammatical sentence; only GRAMMAR must cite a rule."""
+    from sage import act_outputs
+    from sage.act_common import _required_review_checks
+
+    assert "READABILITY" in act_outputs._ALLOWED_CATEGORIES
+    required = _required_review_checks("rtc", None, "REFERENCE_TEXT_COMPARISON", {"checks": {"consistency": False}})
+    assert "PARTICIPANT_REFERENCE" in required and "QUOTATION_STRUCTURE" in required
+    assert "TERMINOLOGY" not in required

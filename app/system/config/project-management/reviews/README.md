@@ -37,7 +37,7 @@ NCA's two extraction contracts and BIC's protected rewrite-detail rules.
 |---|---|---|---|---|---|
 | Providers (Claude Code, Codex) | [PROVIDERS](PROVIDERS.md) | Reviewed 2026-12-02, with live probes; SQS bridge probed 2026-12-03; all open findings accepted 2026-12-03 | 0 | 1 | 0 |
 | Shared governed prompt and ACT sheets | [GOVERNED-PROMPT-AND-ACT](GOVERNED-PROMPT-AND-ACT.md) | Reviewed 2026-12-02; every ACT brief rendered by `act_render.py`; GP-1 to GP-3 accepted 2026-12-03 | 0 | 1 | 0 |
-| RTC (incl. parked Targeted Check and OL Review helpers) | [RTC](RTC.md) | Skill text and model capsule checked 2026-12-02; brief rendered by `act_render.py`; Skills rewritten 2026-12-03; RTC-2 accepted 2026-12-03; brief quality not yet reviewed | 0 | 2 | 0 |
+| RTC (incl. parked Targeted Check and OL Review helpers) | [RTC](RTC.md) | Skill text and model capsule checked 2026-12-02; brief rendered by `act_render.py`; Skills rewritten 2026-12-03; RTC-2 done 2026-12-03; brief quality not yet reviewed | 0 | 3 | 0 |
 | STC | [STC](STC.md) | Reviewed 2026-12-02; brief moved to `act_render.py`; Skill rewritten 2026-12-03 | 0 | 3 | 1 |
 | NCA | [NCA](NCA.md) | Extraction prompt and contracts reviewed 2026-12-02; instruction rendered by `act_render.py`; NCA-1 and NCA-2 done 2026-12-03; NCA-4 accepted 2026-12-03 | 0 | 3 | 0 |
 | BIC | [BIC](BIC.md) | Light pass 2026-12-02 (full review 2026-10-22); brief rendered through `process_brief_section`; BIC-1 accepted for the next re-pin | 0 | 0 | 0 |

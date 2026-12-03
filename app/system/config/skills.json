@@ -75,7 +75,7 @@
       "source_version": "A0002-r6",
       "original_file": "system/skills/rtc/references/LEGACY-WORKFLOW-PROMPT.md",
       "original_sha256": "c7728b5a2daeb3a0d3f914e5b9fce1bb9ea6ea4b52e085890c1cba456a08717c",
-      "adapted_sha256": "9321fe56ead04f7afbcba20ecb6ed3de7aa60fd4a709a9d6eebf474ddddac817",
+      "adapted_sha256": "e0931735013f5e334ec87778a208332f2c2c14156161d3f990e181f45c0b08c8",
       "qualification_status": "VALIDATED",
       "transformation_summary": "Canonical Reference Text Comparison routing with legacy source traceability. Consolidates the former SAW Skill and routes pinned global evidence and analysis execution rules.",
       "shared_references": [

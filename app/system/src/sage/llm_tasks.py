@@ -296,6 +296,7 @@ def _analysis_findings_file_schema(manifest: dict[str, Any], ol_analysis: Any = 
                     "QUOTATION",
                     "VERSIFICATION",
                     "ORTHOGRAPHY",
+                    "READABILITY",
                     "OTHER",
                 ],
             },

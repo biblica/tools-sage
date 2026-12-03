@@ -17,6 +17,20 @@ DEFAULT_CHECKS = {
     "language_readability": True,
     "consistency": True,
 }
+# The RTC check that owns each finding category (PO 2026-12-03, review RTC-2). A finding whose check
+# is disabled is never reported. OTHER belongs to no check and is reported as uncategorized.
+CATEGORY_CHECKS = {
+    "STRUCTURE": "structure_completeness",
+    "VERSIFICATION": "structure_completeness",
+    "MEANING": "translation_meaning",
+    "QUOTATION": "translation_meaning",
+    "PARTICIPANT_REFERENCE": "translation_meaning",
+    "GRAMMAR": "language_readability",
+    "READABILITY": "language_readability",
+    "ORTHOGRAPHY": "language_readability",
+    "TERMINOLOGY": "consistency",
+}
+UNCATEGORIZED_CATEGORY = "OTHER"
 DEFAULT_CONTEXTS = {
     "add": "MATERIAL_ONLY",
     "nd": "MATERIAL_ONLY",

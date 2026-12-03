@@ -23,7 +23,7 @@ from .ol_referrals import (
     referral_conflict_key,
 )
 from .report_authority import authority_markdown
-from .rtc_policy import should_elevate
+from .rtc_policy import CATEGORY_CHECKS, UNCATEGORIZED_CATEGORY, should_elevate
 from .references import (
     BOOK_ORDER,
     ScriptureScope,
@@ -48,6 +48,7 @@ _ALLOWED_CATEGORIES = {
     "QUOTATION",
     "VERSIFICATION",
     "ORTHOGRAPHY",
+    "READABILITY",
     "OTHER",
 }
 _ALLOWED_ACTION_LEVELS = {"INFORMATION", "REVIEW", "CHANGE", "BLOCK"}
@@ -653,16 +654,7 @@ def _normalised_stage(operation: str, rtc_stage: str | None = None) -> str:
 
 
 # Text-policy check that owns each finding category; a disabled check is never reported.
-_CATEGORY_CHECKS = {
-    "STRUCTURE": "structure_completeness",
-    "VERSIFICATION": "structure_completeness",
-    "QUOTATION": "structure_completeness",
-    "MEANING": "translation_meaning",
-    "GRAMMAR": "language_readability",
-    "ORTHOGRAPHY": "language_readability",
-    "TERMINOLOGY": "consistency",
-    "PARTICIPANT_REFERENCE": "consistency",
-}
+_CATEGORY_CHECKS = CATEGORY_CHECKS
 
 
 def _policy_filter_reason(policy: Mapping[str, Any], category: str, usfm_context: str, material: Any) -> str:
@@ -1751,7 +1743,8 @@ def render_action_report(document: Mapping[str, Any]) -> str:
         lines.extend([
             f"### {finding_id} — {row['target_reference']}",
             "",
-            f"- Category: `{row['category']}`",
+            f"- Category: `{row['category']}`"
+            + (" (`UNCATEGORIZED`)" if str(row["category"]).upper() == UNCATEGORIZED_CATEGORY else ""),
             f"- Action level: `{row['action_level']}`",
             f"- Confidence: `{row['confidence']}`",
             metadata,

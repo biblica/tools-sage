@@ -1141,14 +1141,14 @@ def _required_review_checks(
             ]
         required: list[str] = []
         if checks.get("translation_meaning", True):
-            required.extend(["MEANING_EQUIVALENCE", "VERSE_BRIDGE_CONTENT"])
+            # Quotation and participant reference belong to meaning (PO 2026-12-03, review RTC-2).
+            required.extend(["MEANING_EQUIVALENCE", "VERSE_BRIDGE_CONTENT", "PARTICIPANT_REFERENCE", "QUOTATION_STRUCTURE"])
         if checks.get("language_readability", True):
             required.append("GRAMMAR")
         if checks.get("consistency", True):
-            required.extend(["TERMINOLOGY", "PARTICIPANT_REFERENCE"])
-        if checks.get("structure_completeness", True):
-            # VERSE_BRIDGE_MAPPING is decided in code from the WIP↔REFERENCE alignment, not by the model.
-            required.append("QUOTATION_STRUCTURE")
+            required.append("TERMINOLOGY")
+        # structure_completeness adds no model check here: VERSE_BRIDGE_MAPPING is decided in code from
+        # the WIP↔REFERENCE alignment, and the model's STRUCTURE/VERSIFICATION findings need no inventory item.
         required.append("CROSS_REFERENCE")
         return required
     if operation == "focused":

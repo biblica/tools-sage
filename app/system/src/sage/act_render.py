@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 from .ol_referrals import is_ol_referral_contract
+from .rtc_policy import CATEGORY_CHECKS, DEFAULT_CHECKS, UNCATEGORIZED_CATEGORY
 
 PROCESS_BRIEF_HEADING = "## Process brief"
 
@@ -67,6 +68,94 @@ def process_brief_section(
             "Do not invent wording for source coordinates reported as absent; continue the run using only supplied evidence.",
             *[f"- `{row['reference']}` — {row['message']}" for row in structural_issues],
         ])
+    return lines
+
+
+# One line per RTC finding category (PO 2026-12-03, review RTC-2): what it covers and where it stops.
+# Grouped under the rtc_policy check that owns it (`rtc_policy.CATEGORY_CHECKS`); a disabled check's
+# categories are not rendered. `{wip}` and `{ref}` are the WIP and Reference Project IDs.
+_RTC_CATEGORY_LINES = {
+    "STRUCTURE": (
+        "a cross-reference (`\\x ... \\x*`), `\\add` or `\\nd` span that is unbalanced, malformed, or at a "
+        "different coordinate than in {ref}, within the cross-reference and marker steps below. Not a text gap, "
+        "a verse-bridge mapping, or a footnote's origin or text: SAGE decides those in code."
+    ),
+    "VERSIFICATION": (
+        "{wip} content sits under a different verse number than the matching {ref} content and no VRS mapping "
+        "in the routed evidence accounts for it. A numbering difference that a VRS mapping explains is not a finding."
+    ),
+    "MEANING": (
+        "at the same coordinates {wip} says something different from {ref}: a proposition, phrase or qualifier "
+        "added or left out within a verse; a changed event, state, relation, negation, time, obligation or "
+        "possibility; a different participant doing or receiving the action; a wrong sense of a word in "
+        "context; a figure of speech rendered so its meaning changes. Compare a verse bridge's whole text with "
+        "all corresponding content. Report a number only under the Numbers step. Not a different wording, word "
+        "order or degree of explicitness that leaves the meaning unchanged."
+    ),
+    "QUOTATION": (
+        "a direct quotation in {wip} opens or closes at a different word than in {ref}, is attributed to a "
+        "different speaker, has an unclosed or extra quotation mark, or uses the wrong nesting level (inner "
+        "versus outer marks)."
+    ),
+    "PARTICIPANT_REFERENCE": (
+        "where {ref} makes clear who a pronoun, title or noun phrase refers to, {wip} leaves it unclear (an "
+        "ambiguous pronoun, a switch between name and pronoun that loses track of who is meant). If {wip} names "
+        "a different participant, report MEANING instead."
+    ),
+    "GRAMMAR": (
+        "a {wip} construction that breaks a rule in the routed {wip} grammar contract. Cite that rule's ID in "
+        "`grammar_rule_ids`; a GRAMMAR finding with no cited rule is dropped."
+    ),
+    "READABILITY": (
+        "a {wip} sentence that is grammatical but unclear, ambiguous or unnatural for a reader of {wip}, where "
+        "no routed grammar rule applies. Say what makes it hard to read. Action level REVIEW unless the "
+        "meaning is at risk."
+    ),
+    "ORTHOGRAPHY": (
+        "a misspelled word, an ordinary word spelled two ways in this work unit, a doubled word, or missing or "
+        "wrong sentence punctuation or capitalization. Not quotation marks (QUOTATION) and not proper names "
+        "(TERMINOLOGY)."
+    ),
+    "TERMINOLOGY": (
+        "a key term, title, proper name or recurring phrase that {ref} renders the same way at two or more "
+        "primary coordinates of this work unit is rendered differently in {wip}, with no reason in the context. "
+        "Put every coordinate involved in `target_reference`."
+    ),
+}
+# When an issue fits two categories, the first one in this order wins.
+_RTC_CATEGORY_PRECEDENCE = (
+    "MEANING", "PARTICIPANT_REFERENCE", "QUOTATION", "TERMINOLOGY", "STRUCTURE",
+    "VERSIFICATION", "GRAMMAR", "READABILITY", "ORTHOGRAPHY",
+)
+
+
+def rtc_check_lines(rtc_policy: Mapping[str, Any] | None, *, wip: str, ref: str) -> list[str]:
+    """Return the RTC checks step: one line per category of each enabled check, then the disabled ones."""
+    checks = {**DEFAULT_CHECKS, **dict((rtc_policy or {}).get("checks") or {})}
+    lines = [
+        "1. Checks. Report each issue as one finding with exactly one category. SAGE files each category "
+        "under one check and drops findings whose check is disabled in this Run.",
+    ]
+    disabled = [name for name in DEFAULT_CHECKS if not checks.get(name, True)]
+    for check in DEFAULT_CHECKS:
+        if check in disabled:
+            continue
+        lines.append(f"   `{check}`:")
+        for category, owner in CATEGORY_CHECKS.items():
+            if owner == check:
+                text = _RTC_CATEGORY_LINES[category].format(wip=f"`{wip}`", ref=f"`{ref}`")
+                lines.append(f"   - {category}: {text}")
+    lines.append(
+        "   Not checked in this Run: "
+        + (", ".join(f"`{name}`" for name in disabled) if disabled else "none")
+        + ". Report nothing for the categories of a check that is not checked."
+    )
+    lines.append(
+        "2. If an issue fits more than one category, use the first that applies: "
+        + ", ".join(_RTC_CATEGORY_PRECEDENCE)
+        + ". If that category's check is disabled, do not report the issue under another category. Use "
+        f"{UNCATEGORIZED_CATEGORY} only for an issue that fits none of the categories; SAGE reports it as uncategorized."
+    )
     return lines
 
 
@@ -161,13 +250,13 @@ def process_brief_lines(
             ).upper() == "ENABLED"
             if not drift_enabled:
                 referral_instruction = (
-                    "7. Source-text drift adjudication is PROHIBITED. Do not emit "
+                    "8. Source-text drift adjudication is PROHIBITED. Do not emit "
                     "ol_review_requests; assess only from the authorized non-OL evidence "
                     "routed to this stage."
                 )
             elif is_ol_referral_contract(ol_referral_contract):
                 referral_instruction = (
-                    "7. Automatic WIP-Reference source adjudication is ENABLED under "
+                    "8. Automatic WIP-Reference source adjudication is ENABLED under "
                     f"{ol_referral_contract}. Emit an ol_review_requests entry if and "
                     "only if every admission rule passes: (1) the difference changes the "
                     "core proposition; (2) WIP and REFERENCE communicate incompatible "
@@ -188,7 +277,7 @@ def process_brief_lines(
                 )
             else:
                 referral_instruction = (
-                    f"7. Automatic WIP-Reference source adjudication is ENABLED. Defer every "
+                    f"8. Automatic WIP-Reference source adjudication is ENABLED. Defer every "
                     f"material content-bearing variance where choosing between "
                     f"{output_project_id} and {source_project_id} depends on the source text. "
                     "Emit one bounded ol_review_requests entry per variance and do not "
@@ -199,16 +288,16 @@ def process_brief_lines(
                     "must not be routed to OL."
                 )
             lines.extend([
-                "1. Perform only the RTC checks enabled in the sealed rtc_policy across every bounded primary coordinate in this work unit.",
-                "2. SAGE has already formed and bounded this work unit deterministically. Do not re-plan, split, merge, or certify its mechanical boundaries.",
-                f"3. Use {source_project_id} as the authorized Reference Project, the {output_project_id} grammar contract, local semantic evidence, any routed structural-stage result, and the explicitly labeled boundary context when present.",
-                "4. Context-only coordinates may inform interpretation but must not appear in ordinary findings or OL requests.",
-                "5. Treat each WIP or Reference verse bridge as one indivisible record while reviewing every coordinate it covers. Check bridge mapping under structure/completeness and check the complete bridged text against all corresponding WIP and Reference content under translation/meaning, whether their bridge shapes match or differ.",
-                "6. Do not read original-language Scripture in this stage.",
+                *rtc_check_lines(rtc_policy, wip=output_project_id, ref=source_project_id),
+                "3. Review every bounded primary coordinate in this work unit under every enabled check. SAGE has already formed and bounded this work unit deterministically. Do not re-plan, split, merge, or certify its mechanical boundaries.",
+                f"4. Use {source_project_id} as the authorized Reference Project, the {output_project_id} grammar contract, local semantic evidence, any routed structural-stage result, and the explicitly labeled boundary context when present.",
+                "5. Context-only coordinates may inform interpretation but must not appear in ordinary findings or OL requests.",
+                "6. Treat each WIP or Reference verse bridge as one indivisible record while reviewing every coordinate it covers. Check bridge mapping under structure/completeness and check the complete bridged text against all corresponding WIP and Reference content under translation/meaning, whether their bridge shapes match or differ.",
+                "7. Do not read original-language Scripture in this stage.",
                 referral_instruction,
-                "8. Review every WIP and Reference cross-reference span (`\\x ... \\x*`) under the sealed x-context policy. At minimum verify balanced containers and valid field structure. In NORMAL mode also compare presence, payload, and ordering; report missing, malformed, unexpected, or materially mismatched cross-references at the owning WIP coordinate. SAGE compares Scripture target numbers and footnote origin and text in code.",
-                "9. SAGE already reports the routed preflight `direct_findings` (WIP/REFERENCE text gaps); do not restate them. For each preflight `marker_candidates` entry, decide whether the differing `\\add` or `\\nd` usage is material and report only material differences.",
-                "10. Numbers: the preflight `numeric_candidates` compares WIP digits with the number index. Report no number finding for a `MATCH` verse; check `DIFFERS` and `NOT_IN_DIGITS` verses against the Reference. The NCA tool checks numbers in full.",
+                "9. Review every WIP and Reference cross-reference span (`\\x ... \\x*`) under the sealed x-context policy. At minimum verify balanced containers and valid field structure. In NORMAL mode also compare presence, payload, and ordering; report missing, malformed, unexpected, or materially mismatched cross-references at the owning WIP coordinate. SAGE compares Scripture target numbers and footnote origin and text in code.",
+                "10. SAGE already reports the routed preflight `direct_findings` (WIP/REFERENCE text gaps); do not restate them. For each preflight `marker_candidates` entry, decide whether the differing `\\add` or `\\nd` usage is material and report only material differences.",
+                "11. Numbers: the preflight `numeric_candidates` compares WIP digits with the number index. Report no number finding for a `MATCH` verse; check `DIFFERS` and `NOT_IN_DIGITS` verses against the Reference. The NCA tool checks numbers in full.",
             ])
         else:
             lines.extend([

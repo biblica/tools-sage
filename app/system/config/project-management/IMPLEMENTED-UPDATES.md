@@ -9,6 +9,35 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-006 — The RTC brief defines every finding category on its own line (review finding RTC-2)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-003` (PO decisions 2026-12-03)
+- **Implemented:**
+  - `rtc_policy.CATEGORY_CHECKS` is the one map from finding category to the `rtc_policy` check that owns it,
+    used by the validator (`act_outputs._CATEGORY_CHECKS`) and the brief. `QUOTATION` and
+    `PARTICIPANT_REFERENCE` move from `structure_completeness` and `consistency` to `translation_meaning`;
+    `consistency` keeps `TERMINOLOGY` only. The required review checks (`act_common._required_review_checks`)
+    move with them.
+  - New category `READABILITY` (schema enum in `llm_tasks.py`, `act_outputs._ALLOWED_CATEGORIES`) under
+    `language_readability`: a grammatical but unclear sentence, no grammar rule needed. `GRAMMAR` still
+    requires a cited project rule.
+  - `act_render.rtc_check_lines`: step 1 of the `REFERENCE_TEXT_COMPARISON` brief lists each enabled check
+    with one definition line per category (what counts, where it stops), then "Not checked in this Run";
+    step 2 gives the precedence order for an issue that fits two categories and limits `OTHER` to issues no
+    category fits. Later steps renumbered 3-11.
+  - The report marks an `OTHER` finding `UNCATEGORIZED`.
+  - `skills/rtc/SKILL.md`: the "search openly only for meaning, quotation, and participant-reference" sentence
+    is replaced by a pointer to the brief's category lines; `config/skills.json` pin updated.
+  - Tests in `tests/test_act_render.py`: every category defined once per enabled check, disabled checks left
+    out and named, the category map, `READABILITY` accepted and the moved review checks.
+- **Verification:** full SAGE suite (`PYTHONDONTWRITEBYTECODE=1`): 2571 passed, 2 skipped.
+- **Effect:** the RTC model input changes; open RTC tasks fail `ACT_INPUT_STALE` (restart the Run). No
+  qualification receipts exist. An Operator who switches off "Check consistency" no longer loses
+  participant-reference findings; switching off "Check translation and meaning" now also drops quotation and
+  participant-reference findings.
+
 ### IMP-20261203-005 — Title numbers are not counted in either index layer; the NCA Skill says what the model receives (review findings NCA-1, NCA-2)
 
 - **Version:** `0.02b1`
