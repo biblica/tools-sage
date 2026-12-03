@@ -205,6 +205,8 @@ def test_a_numeral_is_never_excluded():
 @pytest.mark.parametrize("text, counted, titles", [
     ("a captain of fifty", [], ["50"]),
     ("a captain of fifty with his fifty", ["50"], ["50"]),
+    ("Abishai was chief of the Three", ["3"], []),
+    ("Amasai, chief of the Thirty", ["30"], []),
     ("two captains of fifty with their fifties", ["2", "50"], ["50"]),
     ("a commander of a thousand", [], ["1000"]),
     ("a thousand officers", ["1000"], []),

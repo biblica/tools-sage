@@ -9,6 +9,29 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-007 — Named groups ("the Three", "the Thirty") count at their number (review finding NCA-4)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202` (also `MS-NCA`)
+- **TODO:** `TODO-20261203-002` (PO decision 2026-12-03: named groups count)
+- **Implemented:**
+  - Counting convention rule 12 (still version 2.0): a named group of warriors is not a unit title and counts
+    at its number ("the Three" is 3, "the Thirty" is 30, also in "chief of the Three" or "leader of the
+    Thirty"). Two example rows added.
+  - Builder tests (`tests/numbers/test_niv_layer.py`): "chief of the Three" counts 3 and "chief of the Thirty"
+    30, neither excluded as `UNIT_TITLE`. The English builder already counted them; no builder change.
+- **Index layers not changed (deviation from the TODO's "align both layers"):** both layers already count the
+  named groups wherever both have them (2SA 23:9-24, 1CH 11:12-25, 1CH 12:4, 1CH 27:6). The two verses where
+  only the NIV layer has a number are text-critical, not a counting gap: in 2SA 23:8 and 1CH 12:18 (Hebrew
+  12:19) the OL layer reads the Hebrew word as "officer(s)" and has no number, while the NIV reads "chief of
+  the Three" / "chief of the Thirty". NCA already treats a WIP that follows the NIV where it differs from the
+  original language as review, never FAIL (`numbers/compare.py`, decision D1), so dropping the NIV values
+  would only erase a real NIV reading.
+- **Verification:** `tests/numbers`, `tests/test_act_render.py`, `tests/test_documentation_contracts.py`,
+  `tests/test_package.py`: 861 passed, 2 skipped.
+- **Effect:** the convention is sent to the NCA model, so its input changes; the task version stays
+  `nca-extraction-3.0` (see `IMP-20261203-005`). Open NCA Runs stop with `NCA_MODEL_ROUTE_CHANGED`.
+
 ### IMP-20261203-006 — The RTC brief defines every finding category on its own line (review finding RTC-2)
 
 - **Version:** `0.02b1`

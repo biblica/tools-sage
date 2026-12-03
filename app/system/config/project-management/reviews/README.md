@@ -39,7 +39,7 @@ NCA's two extraction contracts and BIC's protected rewrite-detail rules.
 | Shared governed prompt and ACT sheets | [GOVERNED-PROMPT-AND-ACT](GOVERNED-PROMPT-AND-ACT.md) | Reviewed 2026-12-02; every ACT brief rendered by `act_render.py`; GP-1 to GP-3 accepted 2026-12-03 | 0 | 1 | 0 |
 | RTC (incl. parked Targeted Check and OL Review helpers) | [RTC](RTC.md) | Skill text and model capsule checked 2026-12-02; brief rendered by `act_render.py`; Skills rewritten 2026-12-03; RTC-2 done 2026-12-03; brief quality not yet reviewed | 0 | 3 | 0 |
 | STC | [STC](STC.md) | Reviewed 2026-12-02; brief moved to `act_render.py`; Skill rewritten 2026-12-03 | 0 | 3 | 1 |
-| NCA | [NCA](NCA.md) | Extraction prompt and contracts reviewed 2026-12-02; instruction rendered by `act_render.py`; NCA-1 and NCA-2 done 2026-12-03; NCA-4 accepted 2026-12-03 | 0 | 3 | 0 |
+| NCA | [NCA](NCA.md) | Extraction prompt and contracts reviewed 2026-12-02; instruction rendered by `act_render.py`; NCA-1 and NCA-2 done 2026-12-03; NCA-4 done 2026-12-03 | 0 | 4 | 0 |
 | BIC | [BIC](BIC.md) | Light pass 2026-12-02 (full review 2026-10-22); brief rendered through `process_brief_section`; BIC-1 accepted for the next re-pin | 0 | 0 | 0 |
 | Model qualification (evaluation ACT sheets) | [QUALIFICATION](QUALIFICATION.md) | Reviewed 2026-12-02; QUAL-1/2 accepted 2026-12-03 (suite rebuild) | 0 | 0 | 0 |
 | Master prompts (outside the repo) | `private/reviews/2026-12-02-MASTER-PROMPTS.md` | Reviewed 2026-12-02; PO decision 2026-12-03: retired for full-Bible comparison | 7 (only if a one-book version is kept) | 0 | 0 |

@@ -68,7 +68,9 @@ Return every counted number as a value plus one kind:
     "сотник". A number of such officers still counts: "two captains of fifty" is 2; "a
     thousand officers" is 1000. The men of such a unit count at the unit's number: in "a
     captain of fifty with his fifty" only "his fifty" counts (50); "two captains of fifty with
-    their fifties" is 2, 50, where the 50 is "their fifties", not the title.
+    their fifties" is 2, 50, where the 50 is "their fifties", not the title. A named group of
+    warriors is not a unit title and counts at its number: "the Three" is 3, "the Thirty" is
+    30, also in "chief of the Three" or "leader of the Thirty".
 13. Numerals in any script count at their value; digit grouping and decimal marks follow the
     supplied parsing conventions.
 
@@ -96,6 +98,8 @@ Return every counted number as a value plus one kind:
 | a captain of fifty | — | — |
 | a captain of fifty with his fifty | 50 | CARDINAL |
 | two captains of fifty with their fifties | 2, 50 | CARDINAL, CARDINAL |
+| Abishai was chief of the Three | 3 | CARDINAL |
+| a leader of the Thirty | 30 | CARDINAL |
 | Saul has slain his thousands | — | — |
 | двічі | — | — |
 | другого місяця | 2 | ORDINAL |
