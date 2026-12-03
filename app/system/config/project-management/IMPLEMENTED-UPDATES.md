@@ -9,6 +9,23 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-012 — Class-c stops to the Operator; verse-level source exclusion (stop policy step 3, part)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 3 of the plan in `reviews/RUN-STOPS-20261203.md`)
+- **Implemented:** commits `11bfa8e`, `6ff0db1`. A class (c) code listed in the Run stop catalog now stops for
+  the Operator prompt instead of being retried to `NOT_ASSESSED` (RS-11); Redo (P3) and auto-repair (P5)
+  codes are retried first unless they are integrity guards. The CLI states the stop class, family and who
+  fixes it and leaves the Run open for the menu to ask. Planning leaves out only the affected verses for a
+  verse-located compile defect (`SCOPE_VERSE_COMPILE_DEFECT`); parser errors still leave out the chapter. A
+  duplicated verse no longer stops index building for the whole book; STC work-unit tasks and length
+  statistics skip left-out text.
+- **Verification:** full suite 2617 passed, 2 skipped.
+- **Not done:** generic `VALIDATION_ERROR` raises still need their own codes (they keep the interim rule);
+  NCA Terminate publishes only the exception report; Proceed families other than P2 (step 5); later-Run
+  reuse of finished units.
+
 ### IMP-20261203-011 — Operator decides at a Run stop (stop policy step 4)
 
 - **Version:** `0.02b1`
