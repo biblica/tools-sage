@@ -421,6 +421,7 @@ def render_nca_report(
         isinstance(group, Mapping)
         and isinstance(group.get("extraction"), Mapping)
         and group["extraction"].get("status") in {"COMPLETE", "PARTIAL"}  # a model read it
+        and "NOT_INDEXED" not in (group["extraction"].get("limitations") or ())  # SAGE's own reading
         for group in groups
     )
     if assessed_groups and not identities:
@@ -581,6 +582,7 @@ _REASON_NAMES = {
     "UNMAPPED": "no mapping to the source numbering",
     "CONTENT_UNREADABLE_BOOK": "book could not be read",
     "BOOK_LEFT_OUT": "book left out of the WIP snapshot (defect in the book file)",
+    "RUN_TERMINATED": "the Run was terminated before this verse was checked",
 }
 
 
@@ -867,6 +869,8 @@ def render_nca_action_report(report: Mapping[str, object]) -> str:
         f"- Projects: {wip_id} checked against the {source} (also see: NIV)",
         f"- {_report_label(report, 'label.scope')}: `{report.get('scope', '')}`",
         f"- Report languages: `{primary}`" + (f"; `{secondary}`" if secondary else ""),
+        *([f"- Run terminated by the Operator (`{report['run_terminated']}`): this is a partial report; "
+           "verses the Run had not reached are listed under \"Not checked\"."] if report.get("run_terminated") else []),
         "",
         *authority_markdown(list(report.get("authority_header") or ())),
     ]
@@ -1141,10 +1145,14 @@ def publish_nca_reports(config, job, run, document: Mapping[str, object], *,
     snapshot = dict(job.wip_snapshot or {})
     raw_date = str(snapshot.get("snapshot_date") or "")
     snapshot_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:]}" if len(raw_date) == 8 else raw_date
+    from .exception_reports import termination_record
+    termination = termination_record(run.root)
     report_paths: list[str] = []
     note_paths: list[str] = []
     for report in build_chapter_reports(document, primary_language=primary_language,
                                         secondary_language=secondary_language, snapshot_date=snapshot_date):
+        if termination is not None:
+            report = dict(report, run_terminated=str(termination.get("code") or "RUN_TERMINATED"))
         report_path = chapter_report_path(config.reports_root, job, run, report["book"], report["chapter"])
         note_path = chapter_note_path(config.reports_root, job, run, report["book"], report["chapter"])
         report_path.parent.mkdir(parents=True, exist_ok=True)

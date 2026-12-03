@@ -2884,6 +2884,19 @@
     84
    ]
   },
+  "NCA_TERMINATED_ROUTE_UNKNOWN": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A terminated NCA Run cannot publish a partial report because it predates the saved route identity; its exception report is kept.",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [],
+   "decision_note": "TODO-20261203-001 step 3: NCA partial report on Terminate (2026-12-04)"
+  },
   "NCA_TRANSPORT_INVALID": {
    "class": "a",
    "retry": false,

@@ -345,3 +345,61 @@ def test_continue_on_finalized_task_publishes_before_marking_complete(monkeypatc
     with pytest.raises(ValidationError):
         continue_run(center, job, run)
     assert updates == []
+
+
+def _terminated_center(states, *, launch_ok=True, submit_error=None):
+    """A minimal menu stand-in for publish_terminated; ``states`` are successive task states."""
+    calls, issues = [], []
+    queue = list(states)
+
+    def task_state(_path):
+        """Return the next recorded task state, keeping the last one."""
+        return (queue.pop(0) if len(queue) > 1 else queue[0]), {}
+
+    def launch(_job, _run, path, **kwargs):
+        """Record execution; refuse a preview gate (Terminate makes no model call)."""
+        assert 'preview' not in kwargs
+        calls.append(('execute', path))
+        return launch_ok
+
+    def submit(_job, run, path):
+        """Record submission, optionally failing like a real controller."""
+        calls.append(('submit', path))
+        if submit_error is not None:
+            raise submit_error
+        return run
+
+    run = SimpleNamespace(run_id='RUN-1')
+    center = SimpleNamespace(
+        store=SimpleNamespace(settings_path='settings.yml', load_run=lambda _job, _id: run),
+        _tasks_by_operation=lambda _run: {'numbers': [('task.json', {}, 'CREATED')]} if states else {},
+        _task_state=task_state,
+        _launch_task=launch,
+        _submit_task=submit,
+        _record_execution_issue=lambda _job, _run, exc, pause: issues.append(exc.code),
+    )
+    return center, run, calls, issues
+
+
+def test_terminate_publishes_the_partial_nca_result_without_asking():
+    """Stop policy: Terminate executes the sealed task replay-only, then submits it to publish the report."""
+    from sage.nca_menu import publish_terminated
+
+    center, run, calls, issues = _terminated_center(['CREATED', 'OUTPUT_READY', 'FINALIZED'])
+    assert publish_terminated(center, SimpleNamespace(job_id='NCA_JOB'), run) is True
+    assert calls == [('execute', 'task.json'), ('submit', 'task.json')] and issues == []
+
+
+def test_terminate_falls_back_to_the_exception_report_when_publication_fails():
+    """No task, a failed execution, or a failed submission leave the Run with its exception report only."""
+    from sage.errors import ValidationError
+    from sage.nca_menu import publish_terminated
+
+    job = SimpleNamespace(job_id='NCA_JOB')
+    center, run, _calls, _issues = _terminated_center([])
+    assert publish_terminated(center, job, run) is False
+    center, run, calls, _issues = _terminated_center(['CREATED'], launch_ok=False)
+    assert publish_terminated(center, job, run) is False and calls == [('execute', 'task.json')]
+    error = ValidationError('route unknown', code='NCA_TERMINATED_ROUTE_UNKNOWN')
+    center, run, _calls, issues = _terminated_center(['OUTPUT_READY'], submit_error=error)
+    assert publish_terminated(center, job, run) is False and issues == ['NCA_TERMINATED_ROUTE_UNKNOWN']

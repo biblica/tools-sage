@@ -4222,8 +4222,15 @@ class SageControlCenter:
             self._decide_at_stop(project, run, event)
             if termination_record(run.root) is None:
                 return
-            if project.tool in {"nca", "pcc"}:
-                # NCA and PCC do not yet report unfinished work unit by unit (step 3 of the stop plan).
+            if project.tool == "nca":
+                # NCA publishes its partial report from accepted batches without a model call.
+                from .nca_menu import publish_terminated as _publish_nca_terminated
+                if _publish_nca_terminated(self, project, run):
+                    self.io.write("Partial NCA report published: verses not reached are listed as not checked.")
+                self._close_terminated(project, self.store.load_run(project, run.run_id))
+                return
+            if project.tool == "pcc":
+                # PCC does not yet report unfinished work unit by unit (step 3 of the stop plan).
                 self._close_terminated(project, run)
                 return
             # Report the remaining units NOT_ASSESSED and publish the partial report.

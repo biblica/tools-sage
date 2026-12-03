@@ -509,3 +509,17 @@ def test_sign_in_loss_stops_without_splitting_the_batch(package_root):
         bounded_extract(tasks, batch)
     assert caught.value.code == 'CLAUDE_SUBSCRIPTION_AUTH_REQUIRED'
     assert len(transport.requests) == 1
+
+
+@pytest.mark.parametrize('count', [1, 3])
+def test_terminated_run_makes_no_call_and_reports_every_unreplayed_member(package_root, count):
+    """Terminate Run: replay-only tasks never reach a provider; members without a checkpoint are RUN_TERMINATED."""
+    from types import SimpleNamespace
+    from sage.numbers.model_tasks import ReplayOnlyModelTasks
+    from .test_batch_extraction import batch_fixture
+    batch = batch_fixture(tuple('three men' for _ in range(count)))
+    tasks = ReplayOnlyModelTasks(SimpleNamespace(root=package_root), route_snapshot={'route_id': 'r'},
+                                 route_identity={'route_id': 'r'})
+    result = bounded_extract(tasks, batch)
+    assert not tasks.attempts and not result.accepted and not result.parents
+    assert dict(result.pending) == {value.input_id: 'RUN_TERMINATED' for value in batch.inputs}

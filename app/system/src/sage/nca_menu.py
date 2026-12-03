@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sage.errors import ValidationError
+from sage.errors import SageError, ValidationError
 from sage.registry import load_ecosystem
 from sage.nca_cli import CHECK_LABELS, inspect_numbers_package
 from sage.numbers.resources import import_reference, reference_package_candidates
@@ -226,6 +226,34 @@ def continue_run(center, job, run):
         run = center._submit_task(job, run, manifest_path)
         run = center.store.update_run(run, status='COMPLETE', current_stage='COMPLETE')
     return run
+
+
+def publish_terminated(center, job, run) -> bool:
+    """After Terminate Run, publish NCA's partial report from accepted batches; return whether it did.
+
+    No model call is made: the sealed task is executed in replay-only mode (accepted batches come from
+    their checkpoints, the rest are reported NOT_ASSESSED with RUN_TERMINATED), then submitted and
+    finalized as usual. Any failure leaves the Run with its exception report only, as before.
+    """
+    numbers_tasks = center._tasks_by_operation(run).get('numbers', [])
+    if not numbers_tasks:
+        return False
+    manifest_path, _manifest, state = numbers_tasks[-1]
+    try:
+        if state == 'FINALIZED':
+            from sage.nca import finalize_nca_run
+            finalize_nca_run(load_ecosystem(center.store.settings_path), job_id=job.job_id, run_id=run.run_id)
+            return True
+        if center._task_state(manifest_path)[0] != 'OUTPUT_READY':
+            if not center._launch_task(job, run, manifest_path, raise_codes=NCA_INTEGRITY_FAILURE_CODES):
+                return False
+        if center._task_state(manifest_path)[0] != 'OUTPUT_READY':
+            return False
+        center._submit_task(job, center.store.load_run(job, run.run_id), manifest_path)
+    except SageError as exc:
+        center._record_execution_issue(job, run, exc, pause=False)
+        return False
+    return center._task_state(manifest_path)[0] == 'FINALIZED'
 
 
 _PREFLIGHT_SCREEN_LIMIT = 5

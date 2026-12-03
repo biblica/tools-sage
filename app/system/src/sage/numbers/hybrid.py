@@ -86,6 +86,9 @@ class PhaseSession:
         try:
             result = physical(phase, payload, validator, task_version=task_version, schema=schema, unit_ids=ids)
         except ValidationError as exc:
+            if exc.code == 'RUN_TERMINATED':
+                # A terminated Run makes no model call: nothing physical happened, so nothing is recorded.
+                raise
             try:
                 self.store.record_failure(key, {'code': str(exc.code), 'message': str(exc),
                     'attempts': [self._attempt(x) for x in self.tasks.attempts if x.measurement.unit_ids == ids]})

@@ -58,6 +58,10 @@ _CONTROLLER_ALLOWED_WRITES = (
 )
 
 
+# The full route identity of the first execution; a terminated Run's receipt names it without probing.
+_ROUTE_IDENTITY_FILE = "validation/nca-route-identity.json"
+
+
 def _store(config: EcosystemConfig) -> JobStore:
     """Return the shared lifecycle store for one resolved ecosystem."""
     return JobStore(config.root, config.settings_path)
@@ -629,7 +633,11 @@ def finalize_nca_run(
         config, job, run, document,
         primary_language=primary_language, secondary_language=secondary_language,
     )
-    if run.status != "COMPLETE" or run.result != "DONE":
+    from .exception_reports import termination_record
+    terminated = termination_record(run.root) is not None
+    if terminated:
+        pass  # Terminate Run: the menu closes the Run as TERMINATED after this partial publication.
+    elif run.status != "COMPLETE" or run.result != "DONE":
         store._update_run_for_job(
             job, run,
             status="COMPLETE",
@@ -638,7 +646,7 @@ def finalize_nca_run(
         )
     report_path = Path(published_reports["report_paths"][0]) if published_reports["report_paths"] else None
     published = {
-        "status": "COMPLETE",
+        "status": "TERMINATED" if terminated else "COMPLETE",
         "job_id": job.job_id,
         "run_id": run.run_id,
         "result_path": str(result_path),
@@ -963,6 +971,7 @@ def _execution_receipt(
     output_path: Path,
     started: str,
     output_bytes: bytes | None = None,
+    terminated: bool = False,
 ) -> dict[str, object]:
     """Build the shared schema-2.0 execution receipt from actual NCA phase calls."""
     phases = list(receipts.get("EXTRACTION", []))
@@ -1002,7 +1011,7 @@ def _execution_receipt(
         "response_sha256": sha256_bytes(canonical),
         "provider_response_sha256": [str(row["response_sha256"]) for row in phases],
         "output_sha256": {"output/model-evidence.json": sha256_bytes(output_bytes) if output_bytes is not None else sha256_file(output_path)},
-        "provider_metadata": {"phase_receipts": len(phases)},
+        "provider_metadata": {"phase_receipts": len(phases), **({"run_terminated": True} if terminated else {})},
         "model_policy": dict(route_identity),
         "policy": receipt_transport_policy(str(route_identity.get("provider") or "")),
     }
@@ -1011,8 +1020,9 @@ def _execution_receipt(
 def _execute_optimized_task(path: Path, manifest: Mapping[str, object], config: EcosystemConfig,
     job: Job, run: Run, policy: Mapping[str, object], inputs: object, *, timeout_seconds: int) -> Mapping[str, object]:
     """Publish v2 only after durable phase admission and exact checkpoint/final reconciliation."""
+    from .exception_reports import termination_record
     from .numbers.engine import evaluate_optimized_run
-    from .numbers.model_tasks import NcaModelTasks
+    from .numbers.model_tasks import NcaModelTasks, ReplayOnlyModelTasks
     from .numbers.replay import PhaseStore
     from .numbers.results import numbers_result_document, validate_numbers_result
     from .numbers.policy import _plain
@@ -1022,9 +1032,24 @@ def _execute_optimized_task(path: Path, manifest: Mapping[str, object], config: 
     publication = path.parent / 'validation/nca-phases/publication/manifest.json'
     if (output_path.exists() or receipt_path.exists()) and not publication.exists():
         raise ValidationError('Partial NCA output has no publication authority', code='LLM_TASK_OUTPUT_NOT_EMPTY')
-    tasks = NcaModelTasks(config, expected_route_id=str(policy['model_route']['route_id']), timeout_seconds=timeout_seconds)
+    identity_path = path.parent / _ROUTE_IDENTITY_FILE
+    terminated = termination_record(run.root) is not None
+    if terminated:
+        # Terminate Run (stop policy): publish what was accepted, make no model call, report the
+        # rest NOT_ASSESSED (RUN_TERMINATED). The route is the one the accepted evidence came from.
+        if not identity_path.is_file():
+            raise ValidationError(
+                'This NCA Run predates the saved route identity, so its partial result cannot be published',
+                code='NCA_TERMINATED_ROUTE_UNKNOWN',
+            )
+        tasks = ReplayOnlyModelTasks(config, route_snapshot=policy['model_route'],
+            route_identity=_load_json(identity_path, 'NCA route identity'))
+    else:
+        tasks = NcaModelTasks(config, expected_route_id=str(policy['model_route']['route_id']), timeout_seconds=timeout_seconds)
     if dict(tasks.route_snapshot) != dict(policy['model_route']):
         raise ValidationError('NCA model route differs from sealed Run', code='NCA_MODEL_ROUTE_CHANGED')
+    if not terminated and not identity_path.is_file():
+        atomic_write_json(identity_path, dict(tasks.route_identity))
     recording = _RecordingModelTasks(tasks)
     recording.phase_resume_only = publication.exists()
     started = _utc_now()
@@ -1034,7 +1059,7 @@ def _execute_optimized_task(path: Path, manifest: Mapping[str, object], config: 
     # Nothing to extract (every verse damaged, undrafted or unindexed) is a content outcome:
     # the result is published with those verses NOT_ASSESSED. Only planned calls that all
     # failed mean the model produced no evidence.
-    if not session.checkpoints and planned != 0:
+    if not session.checkpoints and planned != 0 and not terminated:
         failure = {'status': 'FAILED', 'task_id': manifest['task_id'], 'task_fingerprint': manifest['task_fingerprint'],
             'code': 'NCA_NO_ADMITTED_PHASE_EVIDENCE', 'expected_unit_ids': list(inputs.expected_unit_ids),
             'coverage': _plain(result.coverage), 'metrics': _plain(result.metrics), 'completed_utc': _utc_now()}
@@ -1081,15 +1106,15 @@ def _execute_optimized_task(path: Path, manifest: Mapping[str, object], config: 
         return accepted
     if publication.exists():
         store.recover_publication(checkpoints=session.checkpoints, validate_phase=session.validate_phase, validate_final=validate_final,
-            allow_empty=planned == 0)
+            allow_empty=planned == 0 or terminated)
         receipt = _load_json(receipt_path, 'NCA execution receipt')
     else:
         output_bytes = (json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + '\n').encode('utf-8')
         receipt = _execution_receipt(manifest, route_identity=dict(tasks.route_identity), receipts=receipts,
-            output_path=output_path, output_bytes=output_bytes, started=started)
+            output_path=output_path, output_bytes=output_bytes, started=started, terminated=terminated)
         store.prepare_publication(document, receipt, checkpoints=session.checkpoints,
             validate_phase=session.validate_phase, validate_final=validate_final,
-            allow_empty=planned == 0)
+            allow_empty=planned == 0 or terminated)
         store.recover_publication(checkpoints=session.checkpoints, validate_phase=session.validate_phase, validate_final=validate_final,
-            allow_empty=planned == 0)
+            allow_empty=planned == 0 or terminated)
     return dict(receipt, status='EXECUTED', receipt_path=str(receipt_path))

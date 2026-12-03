@@ -748,3 +748,54 @@ def test_checkpoint_failure_carries_a_stable_code():
     assert failure.code == 'NCA_PHASE_CHECKPOINT_INVALID'
     assert unit_failure_action(failure.code, classify_exception(failure)[0], 1) == 'STOP'
     assert CheckpointFailure('route', code='NCA_MODEL_ROUTE_CHANGED').code == 'NCA_MODEL_ROUTE_CHANGED'
+
+
+def test_terminated_run_publishes_a_partial_report_without_a_model_call(make_workspace, monkeypatch):
+    """Stop policy: after Terminate Run, NCA publishes what it has and reports the rest RUN_TERMINATED."""
+    import json
+    from pathlib import Path
+    from .test_nca_tasks import _run, _OfflineTasks
+    from sage.act_tasks import submit_act_task
+    from sage.errors import ValidationError
+    from sage.exception_reports import mark_terminated
+    from sage.jobs import JobStore
+    from sage.nca import create_nca_task, execute_nca_task, finalize_nca_run
+
+    class StoppedTasks(_OfflineTasks):
+        """The provider goes away at the first call: an external stop, nothing accepted."""
+        def _execute_physical(self, *args, **kwargs):
+            """Fail like a signed-out provider."""
+            raise ValidationError('provider signed out', code='LLM_PROVIDER_NOT_READY')
+
+    _root, config, job, run = _run(make_workspace, monkeypatch)
+    task = create_nca_task(config, job_id=job.job_id, run_id=run.run_id, scope_value=run.scope)
+    path = Path(task['task_manifest_path'])
+    monkeypatch.setattr('sage.numbers.model_tasks.NcaModelTasks', StoppedTasks)
+    with pytest.raises(ValidationError) as stopped:
+        execute_nca_task(config, path)
+    assert stopped.value.code == 'LLM_PROVIDER_NOT_READY'
+    assert (path.parent / 'validation/nca-route-identity.json').is_file()
+
+    mark_terminated(run.root, tool='nca', code='LLM_PROVIDER_NOT_READY', message='Operator terminated the Run.',
+                    run_id=run.run_id, job_id=job.job_id, decided_by='OPERATOR')
+
+    class NoCalls(_OfflineTasks):
+        """Terminated execution must not construct a live route at all."""
+        def __init__(self, *args, **kwargs):
+            """Fail the test if a live route is resolved."""
+            raise AssertionError('terminated NCA execution resolved a live route')
+    monkeypatch.setattr('sage.numbers.model_tasks.NcaModelTasks', NoCalls)
+    receipt = execute_nca_task(config, path)
+    assert receipt['provider_metadata'] == {'phase_receipts': 0, 'run_terminated': True}
+    document = json.loads((path.parent / 'output/model-evidence.json').read_text())
+    extracted = [g for g in document['groups'] if 'RUN_TERMINATED' in (g.get('extraction') or {}).get('limitations', [])]
+    assert extracted and all(g['comparison']['outcome'] == 'NOT_ASSESSED' for g in extracted)
+
+    submit_act_task(config, path)
+    final = finalize_nca_run(config, job_id=job.job_id, run_id=run.run_id)
+    assert final['status'] == 'TERMINATED'
+    report = Path(final['report_path']).read_text(encoding='utf-8')
+    assert 'Run terminated by the Operator (`LLM_PROVIDER_NOT_READY`)' in report
+    assert 'the Run was terminated before this verse was checked' in report
+    reopened = JobStore(config.root, config.settings_path).load_run(job, run.run_id)
+    assert reopened.status != 'COMPLETE'

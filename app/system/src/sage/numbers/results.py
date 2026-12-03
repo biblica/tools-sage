@@ -447,7 +447,10 @@ def validate_numbers_result(
         required_evidence_complete=required_evidence_complete,
     )
     required_phases: set[str] = set()
-    if any(group["extraction"]["status"] in {"COMPLETE", "PARTIAL"} for group in validated_groups):
+    # A NOT_INDEXED group's extraction is SAGE's own numeral reading (grouping.evaluate_group), not model
+    # evidence, so it requires no receipt; every other complete or partial extraction does.
+    if any(group["extraction"]["status"] in {"COMPLETE", "PARTIAL"}
+           and "NOT_INDEXED" not in group["extraction"]["limitations"] for group in validated_groups):
         required_phases.add("EXTRACTION")
     _validate_receipts(raw["model_receipts"], required_phases=required_phases)
     summary = _require_mapping(raw["summary"], "summary", "NCA_RESULT_SCHEMA_INVALID")

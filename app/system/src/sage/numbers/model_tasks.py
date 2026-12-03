@@ -438,6 +438,44 @@ class NcaModelTasks:
             unit_ids=tuple(value.input_id for value in batch.inputs))
 
 
+class ReplayOnlyModelTasks(NcaModelTasks):
+    """Replay accepted NCA checkpoints for a terminated Run; never builds or sends a provider request.
+
+    The route is the Run's own (sealed snapshot plus the identity saved at first execution), so no
+    provider readiness or routing is probed. Every phase without an accepted checkpoint raises
+    ``RUN_TERMINATED``, and its verses are reported not assessed.
+    """
+
+    def __init__(
+        self,
+        config: EcosystemConfig,
+        *,
+        route_snapshot: Mapping[str, object],
+        route_identity: Mapping[str, object],
+    ) -> None:
+        """Pin the Run's recorded route without resolving a provider."""
+        self._config = config
+        self._settings = {}
+        self._timeout_seconds = 0
+        self._snapshot = dict(route_snapshot)
+        self._identity = dict(route_identity)
+        self._attempts = []
+
+    @property
+    def route_identity(self) -> Mapping[str, object]:
+        """Return the route identity saved when the Run first executed."""
+        return MappingProxyType(self._identity)
+
+    @property
+    def route_snapshot(self) -> Mapping[str, object]:
+        """Return the sealed route snapshot of the Run."""
+        return MappingProxyType(self._snapshot)
+
+    def _execute_physical(self, phase: str, *_args: object, **_kwargs: object) -> ModelPhaseResult[T]:
+        """Refuse every model call: the Operator terminated the Run."""
+        raise _model_error(f"NCA {phase.lower()} was not run: the Run was terminated", "RUN_TERMINATED")
+
+
 def _usage_counter(usage: object, field: str) -> int | None:
     """Retain reported exact nonnegative token counts without estimates or coercion."""
     value = usage.get(field) if isinstance(usage, Mapping) else None
@@ -505,6 +543,15 @@ def extract_batch_with_retries(
             try:
                 result = call(current)
             except ValidationError as exc:
+                if exc.code == "RUN_TERMINATED":
+                    # Terminated Run: replay what was accepted below this node; the rest is not assessed.
+                    children = split_batch(current)
+                    if children:
+                        for child in children:
+                            visit(child)
+                    else:
+                        pending.update({value.input_id: "RUN_TERMINATED" for value in current.inputs})
+                    return
                 if exc.code == "NCA_MODEL_RATE_LIMITED":
                     # Still rate-limited after backoff: an external condition (PO 2026-12-03 Q4).
                     # Stop the Run, resumable from its checkpoints; never seal the batch NOT_ASSESSED.
