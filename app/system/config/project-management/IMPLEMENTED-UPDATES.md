@@ -9,6 +9,22 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-010 — Run stop catalog (stop policy step 2)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 2 of the plan in `reviews/RUN-STOPS-20261203.md`)
+- **Implemented:** commit `1a4bfbe`. `src/sage/data/run-stop-catalog.json` gives each of 302 stop codes a
+  class (a source, b external, c Operator choice, n setup), retry flag, Proceed family P1-P7, who fixes it and
+  cause; `stop_catalog.py` loads and validates it (unknown code: class c, P7). The unit failure policy uses it
+  for classes a and b (source text reported `NOT_ASSESSED` at once, RS-11); every recorded event carries the
+  class and who fixes it and gets a next action when the raise has none (RS-14). PO Q5:
+  `PROVIDER_ROUTE_IDENTITY_MISMATCH` split from `PROVIDER_ROUTE_UNAVAILABLE`.
+- **Verification:** full suite 2598 passed, 2 skipped; documentation contracts and catalog tests re-run after
+  the manifest update: 60 passed.
+- **Not done:** class c keeps the interim stop/retry rule until the Operator prompt (step 4); generic
+  `VALIDATION_ERROR` raises get their own codes in step 3.
+
 ### IMP-20261203-009 — Run stop defects RS-1 to RS-8 fixed (stop policy step 1)
 
 - **Version:** `0.02b1`
