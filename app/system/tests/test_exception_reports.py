@@ -24,6 +24,7 @@ from sage.exception_reports import (
     unit_failure_action,
     write_not_assessed_result,
 )
+from sage.errors import ValidationError
 from sage.jobs import JobStore
 from sage.menu import MenuIO, ScriptedInput, SageControlCenter
 from sage.plan_continuation import continue_analysis_plan
@@ -815,6 +816,102 @@ def test_partitioned_bic_skips_an_unassessed_unit_and_finishes_the_rest(make_wor
     created = {json.loads(Path(path).read_text(encoding="utf-8"))["task_id"] for path in finished.task_manifests}
     assert "T-rewrite-MAT 1" not in created and "T-rewrite-MAT 2" in created
     assert "1 work unit(s) were not assessed" in center.io.output.getvalue()
+
+
+def _partitioned_bic_with_source_problem(make_workspace, monkeypatch, failing: dict[tuple[str, str], str]):
+    """Two partitioned BIC units; task creation raises the given code for (operation, scope) pairs."""
+    center, job, run, attempts = _bic_chain(
+        make_workspace, monkeypatch, {"inspect": "OK", "rewrite": "OK", "self_check": "OK"}
+    )
+    units = []
+    for scope in ("MAT 1", "MAT 2"):
+        manifest = run.root / "tasks" / f"inspect-{scope}" / "task-manifest.json"
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(
+            json.dumps(
+                {
+                    "task_id": f"T-inspect-{scope}",
+                    "operation": "inspect",
+                    "scope": scope,
+                    "expected_references": [f"{scope}:1"],
+                    "allowed_writes": ["output/result.txt"],
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        units.append({"unit_id": f"U-{scope}", "scope": scope, "manifest_path": str(manifest)})
+        run = center._append_task(run, str(manifest))
+    plan = run.root / "plans" / "bic-plan.json"
+    plan.parent.mkdir(parents=True, exist_ok=True)
+    plan.write_text(json.dumps({"work_units": units}) + "\n", encoding="utf-8")
+    run = center.store.update_run(run, plan_path=str(plan), status="PARTITIONED_IN_PROGRESS")
+    create = center._create_task
+
+    def create_or_fail(project, current, operation, *, scope=None, predecessor=None):
+        """Raise the configured code for one scope, otherwise create the task."""
+        code = failing.get((operation, scope or current.scope))
+        if code:
+            raise ValidationError(f"Text problem in {scope}", code=code)
+        return create(project, current, operation, scope=scope, predecessor=predecessor)
+
+    monkeypatch.setattr(center, "_create_task", create_or_fail)
+    return center, job, run, attempts
+
+
+def test_partitioned_bic_leaves_out_a_scope_with_a_source_problem_at_task_creation(make_workspace, monkeypatch) -> None:
+    """Stop policy class (a): a text problem met while REWRITE is prepared is reported; the next unit runs."""
+    center, job, run, attempts = _partitioned_bic_with_source_problem(
+        make_workspace, monkeypatch, {("rewrite", "MAT 1"): "SOURCE_USFM_PARSER_ERROR"}
+    )
+
+    finished = center._continue_bic(job, run)
+
+    assert finished.status == "COMPLETE"
+    assert attempts == ["inspect", "inspect", "rewrite", "self_check"]
+    created = {json.loads(Path(path).read_text(encoding="utf-8"))["task_id"] for path in finished.task_manifests}
+    assert "T-rewrite-MAT 1" not in created and "T-self_check-MAT 2" in created
+    [row] = exceptions_for_run(run.root)
+    assert row["code"] == "SOURCE_USFM_PARSER_ERROR" and row["effect"] == NOT_ASSESSED
+    assert row["coordinates"] == ["MAT 1"] and row["stage"] == "REWRITE task creation"
+    report = (run.root / "diagnostics" / "EXCEPTIONS-NOT-ASSESSED.md").read_text(encoding="utf-8")
+    assert "SOURCE_USFM_PARSER_ERROR" in report and "TARGET is untouched" in report
+
+
+def test_unpartitioned_bic_finishes_when_rewrite_meets_a_source_problem(make_workspace, monkeypatch) -> None:
+    """With one scope, a text problem at REWRITE creation ends the Run with a report and TARGET untouched."""
+    center, job, run, attempts = _bic_chain(
+        make_workspace, monkeypatch, {"inspect": "OK", "rewrite": "OK", "self_check": "OK"}
+    )
+    create = center._create_task
+
+    def create_or_fail(project, current, operation, *, scope=None, predecessor=None):
+        """Fail REWRITE creation with a source-text code."""
+        if operation == "rewrite":
+            raise ValidationError("Scope is absent", code="SCOPE_ABSENT_FROM_SOURCE")
+        return create(project, current, operation, scope=scope, predecessor=predecessor)
+
+    monkeypatch.setattr(center, "_create_task", create_or_fail)
+    finished = center._continue_bic(job, run)
+
+    assert finished.status == "COMPLETE"
+    assert attempts == ["inspect"]
+    assert "REWRITE could not be prepared" in center.io.output.getvalue()
+    [row] = exceptions_for_run(run.root)
+    assert row["code"] == "SCOPE_ABSENT_FROM_SOURCE" and row["effect"] == NOT_ASSESSED
+
+
+def test_bic_task_creation_still_asks_the_operator_for_other_stops(make_workspace, monkeypatch) -> None:
+    """A class (c) problem at task creation is not left out silently: it reaches the Operator decision."""
+    center, job, run, _attempts = _partitioned_bic_with_source_problem(
+        make_workspace, monkeypatch, {("rewrite", "MAT 1"): "PROJECT_READINESS_CHANGED"}
+    )
+
+    with pytest.raises(ValidationError) as caught:
+        center._continue_bic(job, run)
+
+    assert caught.value.code == "PROJECT_READINESS_CHANGED"
+    assert exceptions_for_run(run.root) == []
 
 
 def test_nca_report_renders_the_shared_exceptions_section() -> None:

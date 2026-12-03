@@ -4398,6 +4398,58 @@ class SageControlCenter:
         ))
         return False
 
+    _BIC_CREATE_STAGE_SUFFIX = " task creation"
+
+    def _create_bic_scope_task(
+        self,
+        project: Job,
+        run: Run,
+        operation: str,
+        *,
+        scope: str | None = None,
+        predecessor: str | None = None,
+    ) -> tuple[Run, dict[str, Any] | None]:
+        """Create one BIC REWRITE or SELF-CHECK task; a source problem leaves the scope out instead of stopping.
+
+        Run stop policy class (a): a problem in the SOURCE, DONOR or TARGET text met while the task is
+        prepared is reported for the scope (``NOT_ASSESSED``, TARGET untouched) and the Run goes on with
+        the next scope. Any other failure propagates to the Operator decision as before.
+        """
+        try:
+            return self._create_task(project, run, operation, scope=scope, predecessor=predecessor)
+        except SageError as exc:
+            entry = stop_entry(exc.code)
+            if not entry.is_source or entry.retry:
+                raise
+            scope_value = scope or run.scope
+            record_exception(run.root, ExceptionRecord(
+                tool="bic",
+                code=exc.code,
+                message=(
+                    f"{operation.upper().replace('_', '-')} could not be prepared for {scope_value} because of a "
+                    f"problem in the project text; the scope is left out and TARGET is untouched: {exc.message}"
+                ),
+                effect=NOT_ASSESSED,
+                run_id=run.run_id,
+                job_id=project.job_id,
+                work_unit=scope_value,
+                stage=f"{operation.upper()}{self._BIC_CREATE_STAGE_SUFFIX}",
+                coordinates=(scope_value,),
+            ))
+            self.io.write(
+                f"{scope_value}: problem in the project text ({exc.code}); reported NOT_ASSESSED, the Run continues."
+            )
+            return run, None
+
+    def _bic_scopes_left_out(self, run: Run) -> set[str]:
+        """Return the scopes whose BIC task could not be prepared because of a source problem."""
+        return {
+            str(row.get("work_unit") or "")
+            for row in exceptions_for_run(run.root)
+            if row.get("effect") == NOT_ASSESSED
+            and str(row.get("stage") or "").endswith(self._BIC_CREATE_STAGE_SUFFIX)
+        }
+
     def _bic_step(self, project: Job, run: Run) -> tuple[Run, bool]:
         """Perform the next governed action of an unpartitioned BIC Run."""
         tasks = self._tasks_by_operation(run)
@@ -4420,7 +4472,11 @@ class SageControlCenter:
 
         rewrite_tasks = tasks.get("rewrite", [])
         if not rewrite_tasks:
-            run, result = self._create_task(project, run, "rewrite")
+            run, result = self._create_bic_scope_task(project, run, "rewrite")
+            if result is None:
+                return self._finish_bic_run(
+                    project, run, "BIC REWRITE could not be prepared; no TARGET text was written."
+                ), False
             self.io.write(f"Created REWRITE ACT: {result['act_path']}")
             return run, True
         rewrite_path, _rewrite_manifest, rewrite_state = rewrite_tasks[-1]
@@ -4440,12 +4496,16 @@ class SageControlCenter:
                 return self._finish_bic_run(
                     project, run, "The existing TARGET text was kept; the staged rewrite was not committed."
                 ), False
-            run, result = self._create_task(
+            run, result = self._create_bic_scope_task(
                 project,
                 run,
                 "self_check",
                 predecessor=str(rewrite_path),
             )
+            if result is None:
+                return self._finish_bic_run(
+                    project, run, "BIC SELF-CHECK could not be prepared; the TARGET text was not committed."
+                ), False
             self.io.write(f"Created SELF-CHECK ACT: {result['act_path']}")
             return run, True
         self_path, _, self_state = self_check_tasks[-1]
@@ -4468,11 +4528,12 @@ class SageControlCenter:
         if not units:
             raise ValidationError("Partitioned BIC run has no valid work units", code="RUN_PLAN_STATE_INVALID")
         tasks = self._tasks_by_operation(run)
+        left_out = self._bic_scopes_left_out(run)
         for unit in units:
             inspect_path = self._manifest_path(str(unit["manifest_path"]))
             inspect_state, inspect_manifest = self._task_state(inspect_path)
             unit_scope = str(unit["scope"])
-            if inspect_state == NOT_ASSESSED:
+            if inspect_state == NOT_ASSESSED or unit_scope in left_out:
                 continue
             if inspect_state != "COMMITTED":
                 run, keep_going = self._run_bic_task(
@@ -4492,7 +4553,9 @@ class SageControlCenter:
                 None,
             )
             if rewrite is None:
-                run, result = self._create_task(project, run, "rewrite", scope=unit_scope)
+                run, result = self._create_bic_scope_task(project, run, "rewrite", scope=unit_scope)
+                if result is None:
+                    return run, True
                 self.io.write(f"Created REWRITE for {unit_scope}: {result['act_path']}")
                 return run, True
             rewrite_path, _, rewrite_state = rewrite
@@ -4516,13 +4579,15 @@ class SageControlCenter:
                     return self._finish_bic_run(
                         project, run, "The existing TARGET text was kept; staged rewrites were not committed."
                     ), False
-                run, result = self._create_task(
+                run, result = self._create_bic_scope_task(
                     project,
                     run,
                     "self_check",
                     scope=unit_scope,
                     predecessor=str(rewrite_path),
                 )
+                if result is None:
+                    return run, True
                 self.io.write(f"Created SELF-CHECK for {unit_scope}: {result['act_path']}")
                 return run, True
             self_path, _, self_state = self_check
