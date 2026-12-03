@@ -198,7 +198,14 @@ def continue_run(center, job, run):
     else:
         manifest_path, _manifest, state = numbers_tasks[-1]
         if state == 'FINALIZED':
-            center.io.write('NCA Run is already complete.')
+            # RS-2: the task is final before its reports are published (finalize needs the
+            # FINALIZED control). If publication failed, Continue must publish, not just mark
+            # the Run COMPLETE. finalize_nca_run is idempotent over accepted task results.
+            from sage.nca import finalize_nca_run
+            config = load_ecosystem(center.store.settings_path)
+            finalize_nca_run(config, job_id=job.job_id, run_id=run.run_id)
+            run = center.store.load_run(job, run.run_id)
+            center.io.write('NCA Run is complete; its reports are published.')
             center.io.pause()
             return center.store.update_run(run, status='COMPLETE', current_stage='COMPLETE')
 

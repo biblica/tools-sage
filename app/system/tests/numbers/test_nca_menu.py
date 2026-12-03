@@ -304,3 +304,42 @@ def test_menu_resume_recovers_partial_publication_only_through_authenticated_exe
         assert 'NUMBERS / nca-numbers / VALIDATING' in displayed.getvalue()
         assert [args[1] for args in commands] == ['create', 'execute', 'execute', 'submit']
         assert commands[1][3] == commands[2][3] == commands[3][3]
+
+
+def test_continue_on_finalized_task_publishes_before_marking_complete(monkeypatch):
+    """RS-2: a FINALIZED task whose reports failed to publish is published on Continue, not just closed."""
+    from sage.errors import ValidationError
+    from sage.nca_menu import continue_run
+
+    updates, calls = [], []
+    run = SimpleNamespace(run_id='RUN-1')
+    job = SimpleNamespace(job_id='NCA_JOB')
+    store = SimpleNamespace(
+        settings_path='settings.yml',
+        load_run=lambda _job, run_id: run,
+        update_run=lambda value, **fields: updates.append(fields) or value,
+    )
+    center = SimpleNamespace(
+        store=store,
+        io=SimpleNamespace(write=lambda _text: None, pause=lambda: None),
+        _tasks_by_operation=lambda _run: {'numbers': [('task.json', {}, 'FINALIZED')]},
+    )
+    monkeypatch.setattr('sage.nca_menu.load_ecosystem', lambda _path: 'CONFIG')
+
+    def finalize(config, *, job_id, run_id):
+        calls.append((config, job_id, run_id))
+        return {}
+
+    monkeypatch.setattr('sage.nca.finalize_nca_run', finalize)
+    continue_run(center, job, run)
+    assert calls == [('CONFIG', 'NCA_JOB', 'RUN-1')]
+    assert updates == [{'status': 'COMPLETE', 'current_stage': 'COMPLETE'}]
+
+    def failing(config, *, job_id, run_id):
+        raise ValidationError('publication failed', code='NCA_RESULT_COVERAGE_INVALID')
+
+    updates.clear()
+    monkeypatch.setattr('sage.nca.finalize_nca_run', failing)
+    with pytest.raises(ValidationError):
+        continue_run(center, job, run)
+    assert updates == []
