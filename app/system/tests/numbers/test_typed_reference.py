@@ -58,6 +58,9 @@ def test_pinned_package_value_errata_are_applied(package_root):
     officers = bundle.lookup(VerseRef("1CH", 12, 34))
     assert officers.ol_values == officers.niv_values == (F(1000), F(37000))
     assert [item["EXPR_NO"] for item in officers.ol_items] == ["1", "2"]
+    # "captain of fifty" is a title in both layers (NIV erratum 2026-12-03, review finding NCA-1).
+    title = bundle.lookup(VerseRef("ISA", 3, 3))
+    assert title is None or (title.ol_values == () and title.niv_values == ())
 
 
 def test_text_critical_registries_carry_over_unchanged(package_root):

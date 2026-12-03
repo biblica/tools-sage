@@ -200,3 +200,18 @@ def test_every_niv_numeral_is_counted():
 def test_a_numeral_is_never_excluded():
     """No scope rule removes a numeral: "70 times" still counts 70."""
     assert values("forgive 70 times") == [70] and values("about 3,000 men") == [3000]
+
+
+@pytest.mark.parametrize("text, counted, titles", [
+    ("a captain of fifty", [], ["50"]),
+    ("a captain of fifty with his fifty", ["50"], ["50"]),
+    ("two captains of fifty with their fifties", ["2", "50"], ["50"]),
+    ("a commander of a thousand", [], ["1000"]),
+    ("a thousand officers", ["1000"], []),
+    ("the captain of 50", ["50"], []),
+])
+def test_unit_title_numbers_follow_convention_rule_12(text, counted, titles):
+    """Rule 12 (NCA-1, 2026-12-03): a title number is not counted; officers and a unit's men are."""
+    found, excluded = scan(text)
+    assert [str(item.value) for item in found] == counted
+    assert [str(item.value) for item in excluded if item.reason == "UNIT_TITLE"] == titles

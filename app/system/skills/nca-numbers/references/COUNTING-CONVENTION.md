@@ -66,7 +66,9 @@ Return every counted number as a value plus one kind:
     plural, written as a phrase or one word: "commanders of thousands and of hundreds",
     "captain of fifty", "officials over tens", "a commander of a thousand", "jefes de mil",
     "сотник". A number of such officers still counts: "two captains of fifty" is 2; "a
-    thousand officers" is 1000.
+    thousand officers" is 1000. The men of such a unit count at the unit's number: in "a
+    captain of fifty with his fifty" only "his fifty" counts (50); "two captains of fifty with
+    their fifties" is 2, 50, where the 50 is "their fifties", not the title.
 13. Numerals in any script count at their value; digit grouping and decimal marks follow the
     supplied parsing conventions.
 
@@ -91,6 +93,8 @@ Return every counted number as a value plus one kind:
 | the half-tribe of Manasseh | — | — |
 | nine tribes and the half-tribe | 19/2 | CARDINAL |
 | commanders of thousands and commanders of hundreds | — | — |
+| a captain of fifty | — | — |
+| a captain of fifty with his fifty | 50 | CARDINAL |
 | two captains of fifty with their fifties | 2, 50 | CARDINAL, CARDINAL |
 | Saul has slain his thousands | — | — |
 | двічі | — | — |

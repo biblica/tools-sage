@@ -38,7 +38,7 @@ Recommendation and steps (one small commit, no decision beyond "yes"):
 
 ## 3. NCA-1: does a number in an officer's title count?
 
-Status: NOT DONE; back with the PO 2026-12-03. The facts below missed the OL layer, which is what NCA compares against. Since `395ceb5` (2026-10-20) the OL index already follows rule 12: the builder drops a number after construct שַׂר as a unit title, and the pinned package drops 13 title values at load time (`numbers/reference.py` `_VALUE_ERRATA`). Only the English builder counts "captain of fifty". The table row 2, 50 matches the OL index too, where the 50 is "their fifties" (the men), not the title. So option B changes the OL index and re-opens the release-gate misreads that change fixed. Corrected recommendation: **option A, narrowed** — keep rule 12; make the table row say the 50 is "their fifties"; and have the English builder skip a title number, so the English (NIV) layer agrees with the OL layer. That builder change needs the English layer rebuilt or given a load-time erratum like the OL one. See [NCA](NCA.md).
+Status: DONE 2026-12-03 (`IMP-20261203-005`), option A narrowed (PO decision 2026-12-03, after the correction below). Corrected 2026-12-03 before implementing: The facts below missed the OL layer, which is what NCA compares against. Since `395ceb5` (2026-10-20) the OL index already follows rule 12: the builder drops a number after construct שַׂר as a unit title, and the pinned package drops 13 title values at load time (`numbers/reference.py` `_VALUE_ERRATA`). Only the English builder counts "captain of fifty". The table row 2, 50 matches the OL index too, where the 50 is "their fifties" (the men), not the title. So option B changes the OL index and re-opens the release-gate misreads that change fixed. Corrected recommendation: **option A, narrowed** — keep rule 12; make the table row say the 50 is "their fifties"; and have the English builder skip a title number, so the English (NIV) layer agrees with the OL layer. That builder change needs the English layer rebuilt or given a load-time erratum like the OL one. See [NCA](NCA.md).
 
 Facts, re-checked 2026-12-03 with `numbers/index_build/english.py` `scan`:
 
@@ -80,7 +80,7 @@ align, bound, and route the evidence), or keep a one-book chat version after the
 
 ## 5. Skill text that describes a file-reading agent (RTC-1, STC-2, NCA-2)
 
-Status: RTC-1 and STC-2 DONE 2026-12-03 (`IMP-20261203-004`). NCA-2 is held with item 3, so NCA's contract changes once.
+Status: RTC-1 and STC-2 DONE 2026-12-03 (`IMP-20261203-004`); NCA-2 DONE with item 3 (`IMP-20261203-005`).
 
 Facts checked 2026-12-03: this machine holds no model-qualification receipts
 (the machine-local `model-qualification` receipt folder does not exist) and `config/model-qualification-seeds.json` lists no routes, so

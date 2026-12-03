@@ -1171,6 +1171,9 @@ _VALUE_ERRATA = {
             ("DEU 1:15", "1"), ("DEU 1:15", "2"), ("1SA 8:12", "1"), ("2KI 1:9", "1"), ("2KI 1:10", "1"),
             ("2KI 1:11", "1"), ("2KI 1:13", "1"), ("2KI 1:13", "3"), ("ISA 3:3", "1"),
         }),
+        # The same rule in the NIV layer (English builder, 2026-12-03): "captain of fifty" (ISA 3:3) is a
+        # title. Found by rebuilding the layer from the local NIV; no other NIV value changed.
+        "drop_niv": frozenset({("ISA 3:3", "1")}),
         # שָׂרִים אָלֶף "a thousand officers" (absolute, not a title) was dropped as one.
         "add": {
             ("1CH 12:34", "1"): {"WESTERN_REF": "1CH 12:34", "LAYER": "OL", "OL_REF": "1CH 12:35", "LANG": "HEB",
@@ -1193,14 +1196,17 @@ def _with_value_errata(values: list[dict[str, str]], package_id: str) -> list[di
         added = errata["add"].get(key) if row["LAYER"] == "OL" else None
         if added is not None:
             rows.append({**added, "EXPR_NO": ""})
-        if row["LAYER"] != "OL" or key not in errata["drop"]:
+        dropped = errata["drop"] if row["LAYER"] == "OL" else errata.get("drop_niv", frozenset())
+        if row["LAYER"] not in ("OL", "NIV") or key not in dropped:
             rows.append(row)
-    changed = {ref for ref, _ in errata["drop"] | set(errata["add"])}
-    numbering: dict[str, int] = {}
+    changed = {"OL": {ref for ref, _ in errata["drop"] | set(errata["add"])},
+               "NIV": {ref for ref, _ in errata.get("drop_niv", frozenset())}}
+    numbering: dict[tuple[str, str], int] = {}
     for index, row in enumerate(rows):
-        if row["LAYER"] == "OL" and row["WESTERN_REF"] in changed:
-            numbering[row["WESTERN_REF"]] = numbering.get(row["WESTERN_REF"], 0) + 1
-            rows[index] = {**row, "EXPR_NO": str(numbering[row["WESTERN_REF"]])}
+        if row["WESTERN_REF"] in changed.get(row["LAYER"], ()):
+            slot = (row["LAYER"], row["WESTERN_REF"])
+            numbering[slot] = numbering.get(slot, 0) + 1
+            rows[index] = {**row, "EXPR_NO": str(numbering[slot])}
     return rows
 
 

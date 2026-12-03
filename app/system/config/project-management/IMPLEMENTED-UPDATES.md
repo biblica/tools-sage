@@ -9,6 +9,47 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-005 — Title numbers are not counted in either index layer; the NCA Skill says what the model receives (review findings NCA-1, NCA-2)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202` (also `MS-NCA`)
+- **TODO:** none (PO decision 2026-12-03: "accept option A narrowed for NCA-1"; plan item 3 and item 5)
+- **Implemented:**
+  - Counting convention (`skills/nca-numbers/references/COUNTING-CONVENTION.md`), still version 2.0: rule 12
+    keeps title numbers uncounted and now says the men of a unit count at its number ("a captain of fifty
+    with his fifty" is 50; in "two captains of fifty with their fifties", 2, 50, the 50 is "their fifties",
+    not the title). Two example rows added ("a captain of fifty": none; "... with his fifty": 50).
+  - English index builder (`numbers/index_build/english.py`): a word number after captain, commander,
+    officer or official plus "of/over" is excluded as `UNIT_TITLE`, as the OL builder has done since
+    `395ceb5`; a numeral in digits still counts; "his/their fifties" counts as the unit's men. Named groups
+    ("the Three", "the Thirty") are outside the rule and unchanged.
+  - NIV layer: rebuilding it from the local NIV with the new builder changes exactly one value, ISA 3:3
+    "captain of fifty" (5022 -> 5021 rows; no other difference). The pinned package
+    `SAGE_NUMBERS_TYPED_2026-10-09` gets a load-time NIV erratum (`numbers/reference.py`
+    `_VALUE_ERRATA` `drop_niv`); package bytes are unchanged. ISA 3:3 now has no number in either layer
+    (the OL erratum already dropped it).
+  - `skills/nca-numbers/SKILL.md` (NCA-2) follows the BIC pattern: it records what the task asks, names the
+    model's capsule (the `act_render.py` phase instruction plus the two pinned contracts, sent verbatim) and
+    says the Skill is a hashed controller-only input. `config/skills.json` pin updated.
+  - Tests: the rule-12 rows in `tests/numbers/test_niv_layer.py`; ISA 3:3 empty in both layers in
+    `tests/numbers/test_typed_reference.py`; the NCA Skill text in `tests/test_act_render.py`.
+- **Verification:** `tests/numbers` and `tests/test_act_render.py`: 790 passed, 2 skipped; the NIV real-data
+  tests with `SAGE_NIV_PROJECT` set: 71 passed. Full SAGE suite: 2565 passed, 2 skipped, 2 failed (two
+  documentation contracts require the phrase "sealed SAGE governed task" in every Skill; the NCA Skill
+  wording was fixed and re-pinned, then the documentation, `act_render`, numbers and package tests
+  passed: 855 passed, 2 skipped). Saved release-gate data
+  (`nca-gate` 2026-10-18 selection, ISA 3:3 is a PLAIN case): read deterministically under the new index,
+  the Spanish extraction (no number) is no issue instead of an NIV-only review, and the Ukrainian one (50)
+  becomes `VALUE_ADDED` review; neither was or becomes a FAIL. No full gate rerun (it needs judge calls).
+- **Effect:** the model's input changes (the convention). The NCA task version stays `nca-extraction-3.0`,
+  as in `395ceb5`: `numbers/results.py` rejects receipts of any other version, so a bump would make every
+  saved NCA result unreadable; the sealed phase-contract hashes already record the change. Any open NCA
+  Run stops with `NCA_MODEL_ROUTE_CHANGED` (integrity guard). No qualification receipts exist on this
+  machine.
+- **Not done:** the committed rebuild artifacts in `docs/advanced/release/nca-index-rebuild/` still show
+  the pre-erratum values (as after `395ceb5`); they are regenerated at the next package build. Named groups
+  ("the Three", "the Thirty") are a separate question, recorded as NCA-4.
+
 ### IMP-20261203-004 — RTC and STC Skills say what the model receives; no file-reading wording (review findings RTC-1, STC-2)
 
 - **Version:** `0.02b1`

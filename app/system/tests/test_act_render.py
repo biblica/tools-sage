@@ -128,3 +128,11 @@ def test_shared_skill_readme_says_the_references_are_only_hashed() -> None:
     text = " ".join((_SKILLS_ROOT / "global" / "README.md").read_text(encoding="utf-8").split())
     assert "validates and routes" not in text
     assert "the files are not sent to the model" in text
+
+
+def test_nca_skill_names_its_capsule_as_what_the_model_receives() -> None:
+    """NCA has no Process brief: its Skill names the phase instruction and the two pinned contracts (NCA-2)."""
+    text = " ".join((_SKILLS_ROOT / "nca-numbers" / "SKILL.md").read_text(encoding="utf-8").split())
+    assert "`nca_phase_instruction`" in text and "are not sent to the model" in text
+    assert "`references/TARGET-EXTRACTION-CONTRACT.md`, then `references/COUNTING-CONVENTION.md`" in text
+    assert "Execute only the" not in text

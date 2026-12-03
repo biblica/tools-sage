@@ -23,8 +23,10 @@ Excluded, with a reason: IMPLICIT_NUMBER ("tithe", "twice", "double", "sevenfold
 ("seven times", "three times a year"), FRACTION_NO_MEASURE ("a third of the city", "half the
 tribe"), PRONOUN_ONE ("should one walk", "one of you", "no one", "the one
 who", "the Holy One"), RANK_ORDINAL ("the first one", "a fifth son", "a third time"), BOTH,
-INDEFINITE_PLURAL ("thousands", "tens of thousands", "commanders of fifties"), PAIR ("a pair
-of sandals"), PART_NOUN ("the halves") and NAME ("Three Taverns").
+INDEFINITE_PLURAL ("thousands", "tens of thousands", "commanders of fifties"), UNIT_TITLE ("a
+captain of fifty", "a commander of a thousand"; convention rule 12, as the original-language
+builder does), PAIR ("a pair of sandals"), PART_NOUN ("the halves") and NAME ("Three Taverns").
+The men of a unit count at its number: "with their fifties" is 50 (rule 12).
 """
 from __future__ import annotations
 
@@ -46,6 +48,10 @@ _TENS_LIKE = {20, 30, 40, 50, 60, 70, 80, 90, 100, 120}
 SCALES = {"hundred": 100, "thousand": 1000, "million": 1000000}
 PLURAL_SCALES = {"hundreds": 100, "thousands": 1000, "millions": 1000000}
 PLURAL_GROUPS = {"tens": 10, "fifties": 50}  # "commanders of fifties and of tens"
+# Title nouns whose following "of/over N" names a unit, not a quantity: "captain of fifty" (rule 12).
+# Named groups ("chief of the Three", "leader of the Thirty") are outside this rule.
+TITLE_NOUNS = {"captain", "captains", "commander", "commanders", "officer", "officers", "official", "officials"}
+_POSSESSIVES = {"his", "her", "their", "its", "your", "my", "our"}
 ORDINALS = {
     "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8,
     "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14,
@@ -381,6 +387,9 @@ def scan(text: str, *, archaic: bool = False) -> tuple[list[EnglishValue], list[
             excluded.append([F(2), "CARDINAL", i, i, "PAIR"])  # "a pair of sandals", "in pairs"
         elif low == "halves":
             excluded.append([F(1, 2), "FRACTION", i, i, "PART_NOUN"])  # "the halves of a pomegranate"
+        elif low in PLURAL_GROUPS and i and tokens[i - 1].low in _POSSESSIVES and not (
+                i + 1 < len(tokens) and tokens[i + 1].low == "of"):
+            found.append([F(PLURAL_GROUPS[low]), "CARDINAL", i, i])  # "with their fifties": the men (rule 12)
         elif low in PLURAL_GROUPS:
             excluded.append([F(PLURAL_GROUPS[low]), "CARDINAL", i, i, "INDEFINITE_PLURAL"])
         elif low in PLURAL_SCALES and not (i and (_cardinal(tokens[i - 1].low) or tokens[i - 1].low in SCALES)):
@@ -400,6 +409,9 @@ def scan(text: str, *, archaic: bool = False) -> tuple[list[EnglishValue], list[
             excluded.append([*item, "FRACTION_NO_MEASURE"])  # "a third of the city", "half the tribe"
         elif item[1] == "MEASURE_COUNT":
             item[1] = "CARDINAL"
+        elif item[1] == "CARDINAL" and _unit_title(tokens, item[2]):
+            found.remove(item)
+            excluded.append([*item, "UNIT_TITLE"])  # "a captain of fifty", "a commander of a thousand"
     for item in list(excluded):
         if any(tokens[k].text[0].isdigit() for k in range(item[2], item[3] + 1)):
             excluded.remove(item)  # NIV writes verified numbers as numerals: a numeral always counts
@@ -411,6 +423,14 @@ def scan(text: str, *, archaic: bool = False) -> tuple[list[EnglishValue], list[
 
 
 _DETERMINERS = {"of", "the", "a", "an", "his", "her", "their", "its", "your", "my", "our", "this", "that"}
+
+
+def _unit_title(tokens: list[_Token], first: int) -> bool:
+    """Whether the number starting at ``first`` follows a title noun and "of/over" ("captain of fifty")."""
+    j = first - 1
+    while j >= 0 and tokens[j].low in {"a", "an", "the"}:
+        j -= 1
+    return j >= 1 and tokens[j].low in {"of", "over"} and tokens[j - 1].low in TITLE_NOUNS
 
 
 def _unit(tokens: list[_Token], last: int) -> str:
