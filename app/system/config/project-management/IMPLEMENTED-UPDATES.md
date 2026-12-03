@@ -9,6 +9,26 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-009 — Run stop defects RS-1 to RS-8 fixed (stop policy step 1)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 1 of the plan in `reviews/RUN-STOPS-20261203.md`)
+- **Implemented:** commits `6298424` to `d73122c`. BIC TARGET history is staged in the commit transaction
+  (RS-1); NCA Continue publishes a finalized task's reports before marking the Run COMPLETE (RS-2); rate
+  limits and an unreachable provider stop the Run instead of sealing units `NOT_ASSESSED`, and NCA no
+  longer bisects sign-in or connection failures (RS-3, RS-4, PO Q4); `CheckpointFailure` keeps
+  `NCA_PHASE_CHECKPOINT_INVALID` (RS-5); a signed-out provider gives `LLM_PROVIDER_NOT_READY`, not
+  `SKILL_ROUTE_EVIDENCE_STALE` (RS-6); incomplete provider output (`LLM_TASK_OUTPUT_INCOMPLETE`) and a
+  stuck BIC chain (`BIC_CHAIN_NO_PROGRESS`) are recorded (RS-7); an altered protected contract raises
+  `BIC_PROTECTED_CONTRACT_HASH_MISMATCH` (RS-8); Claude without structured output gets
+  `LLM_PROVIDER_STRUCTURED_OUTPUT_MISSING` (part of RS-12).
+- **Verification:** full suite 2584 passed, 2 skipped; the one failure (`__pycache__` left by the test run
+  itself) cleared, and the affected files re-run: 70 passed.
+- **Not done:** the rest of RS-12 and RS-9 to RS-16 belong to steps 2 to 6 (stop catalog, every Run
+  boundary, Operator prompt, Proceed families, docs). NCA keeps its own 30 s / 120 s backoff and still
+  bisects on a generic `LLM_PROVIDER_EXECUTION_FAILED`.
+
 ### IMP-20261203-008 — Claude Fable 5.2 replaces Fable 5.1 in SAGE's and SQS's Claude catalogs (review findings PRV-6, SQS-3)
 
 - **Version:** `0.02b1`

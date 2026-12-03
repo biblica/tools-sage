@@ -327,6 +327,7 @@ def test_continue_on_finalized_task_publishes_before_marking_complete(monkeypatc
     monkeypatch.setattr('sage.nca_menu.load_ecosystem', lambda _path: 'CONFIG')
 
     def finalize(config, *, job_id, run_id):
+        """Record the finalize call instead of publishing."""
         calls.append((config, job_id, run_id))
         return {}
 
@@ -336,6 +337,7 @@ def test_continue_on_finalized_task_publishes_before_marking_complete(monkeypatc
     assert updates == [{'status': 'COMPLETE', 'current_stage': 'COMPLETE'}]
 
     def failing(config, *, job_id, run_id):
+        """Fail publication the way a real finalize error would."""
         raise ValidationError('publication failed', code='NCA_RESULT_COVERAGE_INVALID')
 
     updates.clear()
