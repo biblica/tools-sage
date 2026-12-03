@@ -23,6 +23,7 @@ from .execution_events import (
     utc_now,
 )
 from .human_output import catalogue_text
+from .stop_catalog import stop_entry
 from .state import append_event
 
 NOT_ASSESSED = "NOT_ASSESSED"
@@ -90,6 +91,7 @@ RUN_STOP_CODES = frozenset(
         "MENU_CONTROLLER_COMMAND_FAILED",
         "CONFIGURATION_ERROR",
         "PROVIDER_ROUTE_UNAVAILABLE",
+        "PROVIDER_ROUTE_IDENTITY_MISMATCH",
     }
 )
 # A non-content code that already cost this many units is systemic: the next one stops the Run.
@@ -146,12 +148,23 @@ def unit_failure_action(
 ) -> str:
     """Decide what the plan runner does after one failed work-unit attempt.
 
-    ``attempts`` counts failures so far, including this one: integrity codes, environment conditions,
-    and provider/configuration/controller failures STOP; anything else RETRYs until ``cap`` failures,
-    then the unit is NOT_ASSESSED. ``prior_not_assessed_codes`` are the codes of units this Run already
+    ``attempts`` counts failures so far, including this one. The Run stop catalog decides first: an
+    external code (class b) STOPs; a source-text code (class a) is NOT_ASSESSED at once; a model-output
+    code (class a, ``retry``) RETRYs until ``cap`` failures, then is NOT_ASSESSED. For every other code,
+    integrity codes, environment conditions, and provider/configuration/controller failures STOP;
+    anything else RETRYs until ``cap`` failures, then the unit is NOT_ASSESSED. ``prior_not_assessed_codes`` are the codes of units this Run already
     sealed NOT_ASSESSED: a non-content code that recurs that often trips the circuit breaker and STOPs.
     """
     value = str(code or "").strip().upper()
+    entry = stop_entry(value)
+    if entry.known and entry.is_external:
+        return "STOP"  # class (b): the Run stops and stays resumable; nothing is sealed NOT_ASSESSED
+    if entry.known and entry.is_source:
+        if not entry.retry:
+            return NOT_ASSESSED  # source text: deterministic, so reported at once, never retried
+        return "RETRY" if attempts < cap else NOT_ASSESSED  # model output: retry, then report
+    # Class (c), setup-only and uncatalogued codes keep the interim rule below until the Operator
+    # prompt (Proceed with "[issue]" / Terminate Run, TODO-20261203-001 step 4) replaces it.
     if is_integrity_code(value) or value in RUN_STOP_CODES:
         return "STOP"
     if str(disposition or "").upper() in _ENVIRONMENT_DISPOSITIONS:

@@ -897,6 +897,7 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/src/sage/data/cldr-locale-facts.json`
 - `system/src/sage/data/iso-3166-1.json`
 - `system/src/sage/data/iso-639-3.json`
+- `system/src/sage/data/run-stop-catalog.json`
 - `system/src/sage/display_paths.py`
 - `system/src/sage/effective_scope.py`
 - `system/src/sage/errors.py`
@@ -1096,6 +1097,7 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/src/sage/stc.py`
 - `system/src/sage/stc_reporting.py`
 - `system/src/sage/stc_tasks.py`
+- `system/src/sage/stop_catalog.py`
 - `system/src/sage/storage.py`
 - `system/src/sage/structural_issues.py`
 - `system/src/sage/structure_policy.py`
@@ -1355,6 +1357,7 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/tests/test_stc.py`
 - `system/tests/test_stc_registration.py`
 - `system/tests/test_stc_task.py`
+- `system/tests/test_stop_catalog.py`
 - `system/tests/test_storage_layout.py`
 - `system/tests/test_storage_rtc_boundaries.py`
 - `system/tests/test_structural_issues.py`

@@ -13,6 +13,7 @@ from .atomic import atomic_write_text
 from .errors import InputRequiredError, SageError
 from .hashing import sha256_bytes
 from .state import append_event
+from .stop_catalog import stop_entry
 from .storage import storage_layout
 from .workflow_identity import analysis_reason_code
 
@@ -322,6 +323,13 @@ def render_event_report(events: Iterable[Mapping[str, Any]]) -> str:
                     f"- Message: {row.get('message', '')}",
                 ]
             )
+            stop = row.get("stop")
+            if isinstance(stop, Mapping):
+                family = f", Proceed {stop.get('proceed')}" if stop.get("proceed") else ""
+                lines.append(
+                    f"- Stop class: `{stop.get('class')}`{family}; fixed by {str(stop.get('who_fixes', '')).lower()}"
+                    + ("" if stop.get("known") else " (not in the stop catalog)")
+                )
             if row.get("next_action"):
                 lines.append(f"- Next action: {row['next_action']}")
             resource = row.get("resource")
@@ -356,6 +364,7 @@ def record_execution_event(
     exception_class: str | None = None,
     job_root: Path | None = None,
     run_root: Path | None = None,
+    stop: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Append one governed event and regenerate its deterministic Markdown projection."""
     normalized_disposition = str(disposition).strip().upper()
@@ -401,6 +410,7 @@ def record_execution_event(
         "resource": _scrub(dict(resource or {})),
         "next_action": _scrub(next_action) if next_action else None,
         "details": _scrub(dict(details or {})),
+        "stop": dict(stop) if stop else None,
         "source": {
             "module": source_module,
             "exception_class": exception_class,
@@ -447,6 +457,14 @@ def record_exception_event(
         if normalized_workflow in {"rtc", "stc"}
         else exc.code
     )
+    # The Run stop catalog names the class, who fixes it, and the next step when the raise gives none.
+    entry = stop_entry(exc.code)
+    stop = {
+        "class": entry.stop_class,
+        "proceed": entry.proceed,
+        "who_fixes": entry.who_fixes,
+        "known": entry.known,
+    }
     return record_execution_event(
         sage_root,
         disposition=disposition,
@@ -462,12 +480,13 @@ def record_exception_event(
         stage=stage,
         requested_scope=requested_scope or exc.affected_scope,
         work_unit_scope=work_unit_scope,
-        next_action=current_text(exc.next_action),
+        next_action=current_text(exc.next_action) or entry.next_action(),
         details=exc.details,
         source_module=source_module,
         exception_class=type(exc).__name__,
         job_root=job_root,
         run_root=run_root,
+        stop=stop,
     )
 
 

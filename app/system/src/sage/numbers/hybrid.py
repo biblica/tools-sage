@@ -91,7 +91,8 @@ class PhaseSession:
                     'attempts': [self._attempt(x) for x in self.tasks.attempts if x.measurement.unit_ids == ids]})
             except ValidationError as persistence:
                 raise CheckpointFailure('NCA failure evidence was not durably recorded') from persistence
-            if exc.code in {'NCA_MODEL_ROUTE_CHANGED', 'LLM_RESPONSE_ROUTE_MISMATCH', 'PROVIDER_ROUTE_UNAVAILABLE'}:
+            if exc.code in {'NCA_MODEL_ROUTE_CHANGED', 'LLM_RESPONSE_ROUTE_MISMATCH', 'PROVIDER_ROUTE_UNAVAILABLE',
+                            'PROVIDER_ROUTE_IDENTITY_MISMATCH'}:
                 raise CheckpointFailure('NCA sealed provider route failed', code=str(exc.code)) from exc
             raise
         attempt = next(x for x in self.tasks.attempts if x.measurement.request_id == result.request_id)

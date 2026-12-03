@@ -22,8 +22,9 @@ Provider execution failures pause the current task rather than invalidate the Ru
 
 ## Exception reports: content never stops a Run
 
-Content and recoverable problems become exception reports; only integrity guards stop a Run. The plan runner (partitioned RTC/STC plans and every BIC chain) applies one policy to each failed work-unit attempt:
+Content and recoverable problems become exception reports; only integrity guards stop a Run. Every stop code is listed in the Run stop catalog (`system/src/sage/data/run-stop-catalog.json`, read by `stop_catalog.py`) with its class: (a) source problem, reported and never stopping; (b) external problem, the Run stops and stays resumable; (c) any other condition, for which the Operator will choose Proceed with "[issue]" or Terminate Run (policy of 2026-12-03, `TODO-20261203-001`; the prompt is not built yet); (n) setup only. A code not in the catalog counts as (c) with no safe Proceed. Each recorded event names its class and who can fix it, and gets the catalog's next action when the raise gives none. The plan runner (partitioned RTC/STC plans and every BIC chain) applies one policy to each failed work-unit attempt:
 
+- **Catalog first.** An external code stops the Run. A source-text code is reported `NOT_ASSESSED` at once, since retrying deterministic text cannot change the outcome; a model-output code is retried up to three failed attempts, then reported `NOT_ASSESSED`. Class (c) codes follow the rules below until the Operator prompt replaces them.
 - **Stop** for an integrity code (`INTEGRITY_CODES` in `exception_reports.py`: hashes and fingerprints, stale inputs, task/Job/Project binding, pinned contracts, path safety, corrupt governed or commit state) and for environment conditions that say nothing about content (`INPUT_REQUIRED`, `TASK_PAUSED`: login, provider outage). The Run stays open and resumable.
 - **Retry** any other failure automatically, up to three failed attempts per task.
 - **Not assessed** after the third failure: SAGE seals the unit with a terminal `NOT_ASSESSED` result (`validation/submission.json` plus `validation/not-assessed.json`) and the Run continues with the next unit.

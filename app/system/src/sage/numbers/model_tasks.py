@@ -257,14 +257,14 @@ class NcaModelTasks:
             if status.provider != provider:
                 raise _model_error(
                     "NCA transport status differs from configured provider",
-                    "PROVIDER_ROUTE_UNAVAILABLE",
+                    "PROVIDER_ROUTE_IDENTITY_MISMATCH",
                 )
             if provider in GOVERNED_CLI_PROVIDER_IDS:
                 cache_provider_catalog(config.root, status)
             route = resolve_routing_mode(config.root, SKILL_ID, [status])
             if route.identity.provider != provider:
                 raise _model_error(
-                    "NCA route differs from configured provider", "PROVIDER_ROUTE_UNAVAILABLE"
+                    "NCA route differs from configured provider", "PROVIDER_ROUTE_IDENTITY_MISMATCH"
                 )
         if expected_route_id is not None and route.identity.route_id != expected_route_id:
             raise _model_error(
@@ -369,7 +369,8 @@ class NcaModelTasks:
                             if callable(execute_prevalidated) else self._executor.execute(request))
             except Exception as exc:
                 if isinstance(exc, ValidationError) and exc.code in {
-                    "LLM_RESPONSE_ROUTE_MISMATCH", "NCA_MODEL_ROUTE_CHANGED", "PROVIDER_ROUTE_UNAVAILABLE"
+                    "LLM_RESPONSE_ROUTE_MISMATCH", "NCA_MODEL_ROUTE_CHANGED", "PROVIDER_ROUTE_UNAVAILABLE",
+                    "PROVIDER_ROUTE_IDENTITY_MISMATCH",
                 }:
                     raise
                 if isinstance(exc, ValidationError) and exc.code in PROVIDER_UNAVAILABLE_CODES:

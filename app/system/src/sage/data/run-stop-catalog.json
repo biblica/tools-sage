@@ -1,0 +1,4532 @@
+{
+ "schema_version": "1.0",
+ "source": "project-management/reviews/RUN-STOPS-20261203.md (inventory + PO answers Q1-Q6, 2026-12-03)",
+ "classes": {
+  "a": "Source problem: reported with its coordinates, never stops the Run or asks the Operator.",
+  "b": "External problem (provider, sign-in, connection, limits): reported; the Run stops and can be resumed.",
+  "c": "Other stop condition: the Operator chooses Proceed or Terminate Run.",
+  "n": "Setup only: fires before a Run starts."
+ },
+ "families": {
+  "P1": {
+   "label": "Re-seal",
+   "operator_text": "Inputs changed after this work was prepared. Proceed rebuilds the affected work from the current inputs and keeps finished units; the report says which units used which inputs."
+  },
+  "P2": {
+   "label": "Skip unit",
+   "operator_text": "Proceed leaves this unit NOT_ASSESSED (TARGET untouched), records why, and continues with the next unit."
+  },
+  "P3": {
+   "label": "Redo",
+   "operator_text": "Proceed archives the invalid result and redoes only this unit, batch or publication."
+  },
+  "P4": {
+   "label": "Run labeled",
+   "operator_text": "Proceed continues on the model route that is available now; every finding from it and the coverage line are labeled."
+  },
+  "P5": {
+   "label": "Auto-repair",
+   "operator_text": "SAGE repairs this without asking and notes the repair in the report."
+  },
+  "P6": {
+   "label": "Finalize what reconciles",
+   "operator_text": "Proceed publishes the units that reconcile and reports the rest NOT_ASSESSED."
+  },
+  "P7": {
+   "label": "No safe Proceed",
+   "operator_text": "Continuing could damage project files or results. Only Terminate Run is offered; the report names the cause and the repair."
+  }
+ },
+ "default": {
+  "class": "c",
+  "proceed": "P7",
+  "who_fixes": "DEVELOPER",
+  "retry": false,
+  "cause": "A condition SAGE does not have in its stop catalog."
+ },
+ "codes": {
+  "ACT_EVIDENCE_POLICY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed manifest/prompt/allowlist/receipt differs from trusted control or path escapes",
+   "proceed_means": "Discard (archive) this unit's output, mark NOT_ASSESSED, TARGET untouched, continue; never commit. Terminate reports differing artifact",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    43,
+    89,
+    133
+   ],
+   "decision_note": "same guard as LLM_TASK_EVIDENCE_POLICY_INVALID (RS-12)"
+  },
+  "ACT_INPUT_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "Sealed read inputs (e.g. SOURCE or TARGET edited in Paratext) changed after task creation",
+   "proceed_means": "Rebuild this unit's task from current inputs and rerun (stale output archived, never committed). Terminate lists changed inputs",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    23,
+    61,
+    82,
+    89,
+    134
+   ],
+   "decision_note": "stale sealed input"
+  },
+  "ACT_REPORT_LANGUAGE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "Job report language changed after task creation",
+   "proceed_means": "Accept output in the sealed report language, note it in the report; Terminate reports old/new language",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    24,
+    89,
+    135
+   ],
+   "decision_note": "report language changed after the task was sealed"
+  },
+  "ACT_TOTAL_TOKEN_LIMIT_EXCEEDED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "Bounded evidence exceeds context budget (BIC REWRITE/SELF-CHECK may not auto-partition)",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    5,
+    120
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  },
+  "AGGREGATE_COVERAGE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "STC unit results duplicate/missing/drift from the immutable plan, or duplicate finding identity",
+   "proceed_means": "aggregate reconciled units, report the rest NOT_ASSESSED; dedupe duplicate findings",
+   "modules": [
+    "STC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    118,
+    136
+   ]
+  },
+  "BIC_CHAIN_NO_PROGRESS": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "A BIC chain step changed nothing; a unit is stuck in an unexpected state.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "RS-7: skip the stuck unit"
+  },
+  "BIC_DONOR_TARGET_LANGUAGE_MISMATCH": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Job bindings/project roles changed after Job creation",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    50
+   ]
+  },
+  "BIC_EVIDENCE_COHORT_CHANGED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "SOURCE/DONOR/TARGET/grammar/VRS evidence changed since INSPECT or REWRITE",
+   "proceed_means": "Re-run INSPECT for this unit on current evidence and continue (or continue on current evidence with cohort drift noted in report); Terminate reports changed fingerprints",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    25
+   ]
+  },
+  "BIC_EVIDENCE_COHORT_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "REWRITE predecessor lacks cohort/inherited OL evidence or it changed",
+   "proceed_means": "Build SELF-CHECK without inherited OL evidence (OL marked unavailable) if cohort intact; otherwise leave unit uncommitted NOT_ASSESSED with staged REWRITE kept",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    26
+   ]
+  },
+  "BIC_OL_MICROSCOPE_BRIDGE_SPLIT": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICROSCOPE_EVIDENCE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICROSCOPE_EVIDENCE_MISSING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICROSCOPE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICROSCOPE_NOT_SINGLE_VERSE": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICRO_CHALLENGE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICRO_MERGE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OL_MICRO_REPLACEMENT_REQUIRED": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    6
+   ]
+  },
+  "BIC_OUTPUT_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Model output unparseable/whole-file USFM parser errors/wrong book/no passing verse/grammar or challenge ledger invalid",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    7
+   ]
+  },
+  "BIC_PREDECESSOR_OL_EVIDENCE_CHANGED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "REWRITE predecessor lacks cohort/inherited OL evidence or it changed",
+   "proceed_means": "Build SELF-CHECK without inherited OL evidence (OL marked unavailable) if cohort intact; otherwise leave unit uncommitted NOT_ASSESSED with staged REWRITE kept",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    26
+   ]
+  },
+  "BIC_PREDECESSOR_OL_EVIDENCE_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "REWRITE predecessor lacks cohort/inherited OL evidence or it changed",
+   "proceed_means": "Build SELF-CHECK without inherited OL evidence (OL marked unavailable) if cohort intact; otherwise leave unit uncommitted NOT_ASSESSED with staged REWRITE kept",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    26
+   ]
+  },
+  "BIC_PROTECTED_CONTRACT_HASH_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "PROTECTED-REWRITE-DETAIL-RULES.md / bic-verb-selection-policy.yml (or a mirror) bytes differ from pin",
+   "proceed_means": "NONE-SAFE for REWRITE/SELF-CHECK (altered contract must never reach the model). Proceed may only skip REWRITE/SELF-CHECK for remaining units (keep INSPECT results, coordinates NOT_ASSESSED, TARGET untouched). Terminate reports file, expected/actual sha, PO re-pin needed",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    30
+   ],
+   "decision_note": "PO Q1: altered protected contract"
+  },
+  "BIC_PROTECTED_CONTRACT_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed task lacks the contract pin, or the pin was changed (PO re-pin) after task creation",
+   "proceed_means": "Rebuild this unit's task under the current pin and run it; NEVER execute with the old/altered text. Terminate reports sealed vs current pin id/sha",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    27
+   ]
+  },
+  "BIC_PROTECTED_CONTRACT_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed task lacks the contract pin, or the pin was changed (PO re-pin) after task creation",
+   "proceed_means": "Rebuild this unit's task under the current pin and run it; NEVER execute with the old/altered text. Terminate reports sealed vs current pin id/sha",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    27
+   ]
+  },
+  "BIC_TARGET_REPLACEMENT_DECLINED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "Operator declines replacing existing Paratext TARGET text",
+   "proceed_means": "Already an Operator choice; decline should skip only this unit and continue (recording every skipped unit)",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    28
+   ]
+  },
+  "BIC_TARGET_SHAPE_MISMATCH": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Projected block outside sealed TARGET scope or TARGET has a different verse/bridge shape",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    8
+   ]
+  },
+  "BIC_TARGET_VRS_ALIGNMENT_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "SOURCE coverage does not project to one coordinate-precise contiguous TARGET-local span (versification/shape mismatch)",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    9,
+    29
+   ],
+   "decision_note": "raise = damaged sealed manifest; advisory use is reported, not raised (RS-12)"
+  },
+  "BIC_VERSE_SPLICE_RISK": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Kept verse shares continuation lines with a failing neighbour",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    10
+   ]
+  },
+  "CLAUDE_CLI_NOT_FOUND": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "CLI binary missing; status() mostly folds this into a not-ready ProviderStatus, so it surfaces as PROVIDER_EXECUTION_NOT_READY, PROVIDER_ROUTE_UNAVAILABLE or SKILL_ROUTE_EVIDENCE_STALE; if the binary vanishes between status and exec run_governed raises a bare OSError (see MENU_CONTROLLER_COMMAND_FAILED)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    173
+   ]
+  },
+  "CLAUDE_INSTALL_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CLAUDE_INSTALL_PATH_REFRESH_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CLAUDE_INSTALL_PREREQUISITE_MISSING": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CLAUDE_INSTALL_START_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CLAUDE_SUBSCRIPTION_AUTH_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider reports sign-in missing/expired mid-Run (Claude error text matches login pattern; Codex account/read)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    171
+   ]
+  },
+  "CLAUDE_SUBSCRIPTION_LOGIN_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_APP_SERVER_PROTOCOL_ERROR": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Codex app-server down, slow or speaking an unexpected protocol (protocol error is the typical symptom of a changed CLI version); status() catches it and returns ready-without-catalog",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    172
+   ]
+  },
+  "CODEX_APP_SERVER_TIMEOUT": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Codex app-server down, slow or speaking an unexpected protocol (protocol error is the typical symptom of a changed CLI version); status() catches it and returns ready-without-catalog",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    172
+   ]
+  },
+  "CODEX_APP_SERVER_UNAVAILABLE": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Codex app-server down, slow or speaking an unexpected protocol (protocol error is the typical symptom of a changed CLI version); status() catches it and returns ready-without-catalog",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    172
+   ]
+  },
+  "CODEX_CHATGPT_AUTH_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider reports sign-in missing/expired mid-Run (Claude error text matches login pattern; Codex account/read)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    171
+   ]
+  },
+  "CODEX_CHATGPT_LOGIN_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_CLI_NOT_FOUND": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "CLI binary missing; status() mostly folds this into a not-ready ProviderStatus, so it surfaces as PROVIDER_EXECUTION_NOT_READY, PROVIDER_ROUTE_UNAVAILABLE or SKILL_ROUTE_EVIDENCE_STALE; if the binary vanishes between status and exec run_governed raises a bare OSError (see MENU_CONTROLLER_COMMAND_FAILED)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    173
+   ]
+  },
+  "CODEX_EXECUTION_CONNECTION_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_EXECUTION_NOT_READY": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_INSTALL_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_INSTALL_PATH_REFRESH_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_INSTALL_PREREQUISITE_MISSING": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_INSTALL_START_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_LOGIN_START_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "CODEX_MODEL_OR_AUTH_NOT_READY": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Prevalidated Codex snapshot not ready, routed model/reasoning absent, or snapshot lacks verified feature-disable switches",
+   "proceed_means": "Feature-switch branch: NONE-SAFE (cannot switch off Codex shell/tools); Terminate reports CLI version and missing features",
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    174
+   ]
+  },
+  "CODEX_RATE_LIMITED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider quota/rate limit hit or endpoint unreachable",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    126,
+    175
+   ]
+  },
+  "CONFIGURATION_ERROR": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "PROTECTED-REWRITE-DETAIL-RULES.md / bic-verb-selection-policy.yml (or a mirror) bytes differ from pin",
+   "proceed_means": "NONE-SAFE for REWRITE/SELF-CHECK (altered contract must never reach the model). Proceed may only skip REWRITE/SELF-CHECK for remaining units (keep INSPECT results, coordinates NOT_ASSESSED, TARGET untouched). Terminate reports file, expected/actual sha, PO re-pin needed",
+   "modules": [
+    "BIC",
+    "SHARED",
+    "PROVIDER",
+    "RUN"
+   ],
+   "inventory_rows": [
+    30,
+    137,
+    138,
+    183,
+    196
+   ],
+   "decision_note": "generic configuration fault"
+  },
+  "CONTENT_BOOK_LEFT_OUT": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Source defects, oversize inputs, unindexed or undrafted verses",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    52
+   ]
+  },
+  "CONTENT_DUPLICATE_VERSE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Source defects, oversize inputs, unindexed or undrafted verses",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    52
+   ]
+  },
+  "CONTENT_MARKUP_ERROR": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Source defects, oversize inputs, unindexed or undrafted verses",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    52
+   ]
+  },
+  "CONTENT_UNREADABLE_BOOK": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Source defects, oversize inputs, unindexed or undrafted verses",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    52
+   ]
+  },
+  "CONTROLLER_RUN_TERMINATED": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Operator pressed Ctrl-C during the controller call",
+   "proceed_means": null,
+   "modules": [
+    "NCA",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    91,
+    169,
+    210
+   ]
+  },
+  "DUPLICATE_STC_FINDING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "STC findings.json fails schema, or contains duplicate finding identity",
+   "proceed_means": "n/a",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    116,
+    118
+   ],
+   "decision_note": "model output"
+  },
+  "DUPLICATE_WORK_UNIT_RESULT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "STC unit results duplicate/missing/drift from the immutable plan, or duplicate finding identity",
+   "proceed_means": "aggregate reconciled units, report the rest NOT_ASSESSED; dedupe duplicate findings",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    118
+   ]
+  },
+  "EXECUTION_RECEIPT_IDENTITY_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "Execution receipt names a different task identity",
+   "proceed_means": "Same as TASK_SUBMISSION_TAMPERED: discard output, NOT_ASSESSED, continue",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    31,
+    89,
+    139
+   ],
+   "decision_note": "discard the output and redo the unit"
+  },
+  "EXECUTION_RECEIPT_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "Trusted control/manifest/prompt/write allowlist or receipt disagree; sealed report language differs from Job",
+   "proceed_means": "ACT_INPUT_STALE/ACT_REPORT_LANGUAGE_MISMATCH: submit under the sealed values and report the drift; TAMPERED/RECEIPT codes: NONE-SAFE, Terminate reports the mismatching artifact",
+   "modules": [
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    89,
+    140
+   ],
+   "decision_note": "redo the unit"
+  },
+  "EXECUTION_RECEIPT_OUTPUT_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed manifest/prompt/allowlist/receipt differs from trusted control or path escapes",
+   "proceed_means": "Discard (archive) this unit's output, mark NOT_ASSESSED, TARGET untouched, continue; never commit. Terminate reports differing artifact",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    43,
+    63,
+    140
+   ],
+   "decision_note": "discard the output and redo the unit"
+  },
+  "EXTERNAL_PATH_ESCAPE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed manifest/prompt/allowlist/receipt differs from trusted control or path escapes",
+   "proceed_means": "Discard (archive) this unit's output, mark NOT_ASSESSED, TARGET untouched, continue; never commit. Terminate reports differing artifact",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    43,
+    64,
+    141
+   ],
+   "decision_note": "PO Q1: path escape"
+  },
+  "EXTERNAL_TARGET_WRITE_PROHIBITED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "External Paratext TARGET is not configured writable",
+   "proceed_means": "Leave every remaining unit uncommitted, keep staged REWRITE/SELF-CHECK outputs, mark coordinates NOT_ASSESSED; Terminate reports TARGET id read-only",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    32
+   ]
+  },
+  "EXTRACTION_UNAVAILABLE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Source defects, oversize inputs, unindexed or undrafted verses",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    52
+   ]
+  },
+  "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "Route can no longer be resolved for nca-numbers when the sealed task executes",
+   "proceed_means": "run under the sealed route snapshot, labeled unqualified in the report",
+   "modules": [
+    "NCA",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    87,
+    92,
+    184
+   ],
+   "decision_note": "PO Q3"
+  },
+  "GRAMMAR_OVERRIDE_DECISION_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Grammar/linguistic profile missing or inactive for SOURCE/TARGET",
+   "proceed_means": "NONE-SAFE for REWRITE without TARGET grammar contract; Proceed = mark remaining units NOT_ASSESSED; Terminate names the profile",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    33
+   ]
+  },
+  "GRAMMAR_PROFILE_INACTIVE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Grammar/linguistic profile missing or inactive for SOURCE/TARGET",
+   "proceed_means": "NONE-SAFE for REWRITE without TARGET grammar contract; Proceed = mark remaining units NOT_ASSESSED; Terminate names the profile",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    33,
+    143
+   ]
+  },
+  "INCOMPLETE_TRANSACTION": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Pending BIC transaction journals exist",
+   "proceed_means": "NONE-SAFE without recovery; Proceed could run transaction recover then continue. Terminate reports journal + recover command",
+   "modules": [
+    "BIC",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    34,
+    142,
+    206
+   ],
+   "decision_note": "PO Q1: incomplete TARGET transaction"
+  },
+  "INSPECT_REFERENCE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "INSPECT model output names wrong scope or references",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    11
+   ]
+  },
+  "INSPECT_REFERENCE_OUTSIDE_SCOPE": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "INSPECT model output names wrong scope or references",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    11
+   ]
+  },
+  "INSPECT_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "No committed INSPECT operation for this Job+scope (memory reset/edited mid-Run)",
+   "proceed_means": "Re-run INSPECT for this unit then continue; or mark unit NOT_ASSESSED",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    35
+   ]
+  },
+  "INSPECT_SCOPE_MISMATCH": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "INSPECT model output names wrong scope or references",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    11
+   ]
+  },
+  "INTERACTIVE_LOGIN_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider reports sign-in missing/expired mid-Run (Claude error text matches login pattern; Codex account/read)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    171
+   ]
+  },
+  "JOB_ID_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A task or Run names a different Job than the one being continued.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "damaged Run state"
+  },
+  "LANGUAGE_PROFILE_ROLE_NOT_CONFIGURED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "A Project role has no language profile configured.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "Job configuration"
+  },
+  "LINGUISTIC_PROFILE_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Grammar/linguistic profile missing or inactive for SOURCE/TARGET",
+   "proceed_means": "NONE-SAFE for REWRITE without TARGET grammar contract; Proceed = mark remaining units NOT_ASSESSED; Terminate names the profile",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    33,
+    143
+   ]
+  },
+  "LLM_ANALYSIS_WORK_UNIT_LAYOUT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed Skill binding, unit layout or selective-OL evidence contract no longer matches registry/contract",
+   "proceed_means": "re-seal the unit under the current Skill/contract and execute; record change",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    152
+   ]
+  },
+  "LLM_CONDITIONAL_SCOPE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    6,
+    121,
+    185
+   ],
+   "decision_note": "model output"
+  },
+  "LLM_CONTEXT_WINDOW_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Invalid local-provider settings",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    193
+   ]
+  },
+  "LLM_ENDPOINT_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Invalid local-provider settings",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    193
+   ]
+  },
+  "LLM_FOLLOWUP_CONTEXT_LIMIT_EXCEEDED": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "One challenge's OL micro-check cannot run or its answer cannot be merged",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    6,
+    121,
+    185
+   ],
+   "decision_note": "model output"
+  },
+  "LLM_HANDOFF_CONTEXT_LIMIT_EXCEEDED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Prompt for this unit exceeds the hard byte/token limit at execution time (checked before provider call)",
+   "proceed_means": "n/a (class a): report coordinates NOT_ASSESSED at once, no retries",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    144,
+    186
+   ],
+   "decision_note": "PO Q6"
+  },
+  "LLM_KEEP_ALIVE_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Invalid local-provider settings",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    193
+   ]
+  },
+  "LLM_MODEL_NOT_READY": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Local Ollama model not pulled/not running or endpoint unreachable (Ollama is not a governed route; only where a Run uses local assist)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    176
+   ]
+  },
+  "LLM_MODEL_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Local Ollama model not pulled/not running or endpoint unreachable (Ollama is not a governed route; only where a Run uses local assist)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    176
+   ]
+  },
+  "LLM_PROVIDER_EXECUTION_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider not enabled, signed out, CLI missing, timeout, connection/app-server failure",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    127,
+    177
+   ]
+  },
+  "LLM_PROVIDER_NOT_READY": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider disabled, CLI missing or not signed in when NcaModelTasks is built",
+   "proceed_means": null,
+   "modules": [
+    "NCA",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    57,
+    92,
+    127,
+    178
+   ]
+  },
+  "LLM_PROVIDER_RATE_LIMITED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider quota/rate limit hit or endpoint unreachable",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    126,
+    179
+   ]
+  },
+  "LLM_PROVIDER_RESPONSE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Provider JSON does not satisfy BIC assignment/file schema",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    12,
+    121,
+    187
+   ],
+   "decision_note": "model output"
+  },
+  "LLM_PROVIDER_STRUCTURED_OUTPUT_MISSING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "The model's output was incomplete or did not meet the task contract.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "LLM_PROVIDER_TIMEOUT": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider not enabled, signed out, CLI missing, timeout, connection/app-server failure",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    127,
+    180
+   ]
+  },
+  "LLM_PROVIDER_UNREACHABLE": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider quota/rate limit hit or endpoint unreachable",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    126,
+    176
+   ]
+  },
+  "LLM_REASONING_EFFORT_UNSUPPORTED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Local Ollama model not pulled/not running or endpoint unreachable (Ollama is not a governed route; only where a Run uses local assist)",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    176
+   ]
+  },
+  "LLM_REMOTE_ENDPOINT_FORBIDDEN": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Invalid local-provider settings",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    193
+   ]
+  },
+  "LLM_REPORT_LANGUAGE_RETRY_EXHAUSTED": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Model output is not valid JSON/schema, wrong narrative language after one correction, or follow-up prompt too large",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    121,
+    185
+   ],
+   "decision_note": "model output"
+  },
+  "LLM_RESPONSE_ROUTE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "Provider answered with a different provider/model/effort, or provider identity differs from configuration",
+   "proceed_means": "accept the response under the actual model (or redo the batch) and record the per-batch route deviation in the report",
+   "modules": [
+    "NCA",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    65,
+    145,
+    188
+   ]
+  },
+  "LLM_SAW_WORK_UNIT_LAYOUT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "A work unit's task layout is invalid (legacy name of LLM_ANALYSIS_WORK_UNIT_LAYOUT_INVALID).",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "legacy alias of LLM_ANALYSIS_WORK_UNIT_LAYOUT_INVALID"
+  },
+  "LLM_SCRIPTURE_PROJECTION_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed task is legacy/malformed (old execution mode, missing language contract, unprojectable USJ read)",
+   "proceed_means": "skip unit as NOT_ASSESSED immediately (or re-create task) and continue",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    148,
+    200
+   ]
+  },
+  "LLM_TASK_EVIDENCE_POLICY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed evidence policy differs from the current canonical policy",
+   "proceed_means": "re-seal remaining units under current policy; record contract change",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    133,
+    198
+   ],
+   "decision_note": "same guard as ACT_EVIDENCE_POLICY_INVALID (RS-12)"
+  },
+  "LLM_TASK_GOVERNANCE_INPUT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "An allowlisted read/write path escapes the governed root or is malformed/not UTF-8",
+   "proceed_means": "NONE-SAFE: Terminate should report the unit coordinates NOT_ASSESSED with the offending path",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    141,
+    198
+   ]
+  },
+  "LLM_TASK_GOVERNANCE_INPUT_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "A sealed input file was deleted after task creation",
+   "proceed_means": "re-seal unit against current inputs; if input gone, skip unit as NOT_ASSESSED",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    150,
+    200
+   ],
+   "decision_note": "sealed input deleted"
+  },
+  "LLM_TASK_GOVERNANCE_INPUT_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "Sealed read inputs (e.g. SOURCE or TARGET edited in Paratext) changed after task creation",
+   "proceed_means": "Rebuild this unit's task from current inputs and rerun (stale output archived, never committed). Terminate lists changed inputs",
+   "modules": [
+    "BIC",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    23,
+    146,
+    201
+   ]
+  },
+  "LLM_TASK_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Task manifest or immutable ACT.md missing/unreadable",
+   "proceed_means": "re-create the unit task from the plan and execute; if impossible skip as NOT_ASSESSED",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    147,
+    198
+   ],
+   "decision_note": "PO Q1: isolate the unit"
+  },
+  "LLM_TASK_MODE_UNSUPPORTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed task is legacy/malformed (old execution mode, missing language contract, unprojectable USJ read)",
+   "proceed_means": "skip unit as NOT_ASSESSED immediately (or re-create task) and continue",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    148,
+    200
+   ]
+  },
+  "LLM_TASK_NOT_FOUND": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Task manifest or immutable ACT.md missing/unreadable",
+   "proceed_means": "re-create the unit task from the plan and execute; if impossible skip as NOT_ASSESSED",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    147,
+    198
+   ],
+   "decision_note": "PO Q1: isolate the unit"
+  },
+  "LLM_TASK_OUTPUT_INCOMPLETE": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "The model's output was incomplete or did not meet the task contract.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "LLM_TASK_OUTPUT_NOT_EMPTY": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "output/model-evidence.json or the receipt exists without a staged publication manifest",
+   "proceed_means": "move the partial output/receipt to diagnostics and republish from validated checkpoints (no provider calls)",
+   "modules": [
+    "NCA",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    66,
+    149,
+    199
+   ],
+   "decision_note": "archive the partial output and redo"
+  },
+  "LLM_TASK_PATH_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "An allowlisted read/write path escapes the governed root or is malformed/not UTF-8",
+   "proceed_means": "NONE-SAFE: Terminate should report the unit coordinates NOT_ASSESSED with the offending path",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    141,
+    198
+   ]
+  },
+  "LLM_TASK_READ_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "An allowlisted read/write path escapes the governed root or is malformed/not UTF-8",
+   "proceed_means": "NONE-SAFE: Terminate should report the unit coordinates NOT_ASSESSED with the offending path",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    141,
+    198
+   ]
+  },
+  "LLM_TASK_READ_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "A sealed input file was deleted after task creation",
+   "proceed_means": "re-seal unit against current inputs; if input gone, skip unit as NOT_ASSESSED",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    150,
+    200
+   ],
+   "decision_note": "sealed input deleted"
+  },
+  "LLM_TASK_READ_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "A sealed Scripture/profile read changed after task creation (e.g. translator edited WIP mid-Run)",
+   "proceed_means": "re-seal this unit task from current text and execute; keep finished units; report that units saw different text versions",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    151,
+    201
+   ]
+  },
+  "LLM_TASK_REPORT_LANGUAGE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed task is legacy/malformed (old execution mode, missing language contract, unprojectable USJ read)",
+   "proceed_means": "skip unit as NOT_ASSESSED immediately (or re-create task) and continue",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    148,
+    200
+   ]
+  },
+  "LLM_TASK_REPORT_LANGUAGE_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed task is legacy/malformed (old execution mode, missing language contract, unprojectable USJ read)",
+   "proceed_means": "skip unit as NOT_ASSESSED immediately (or re-create task) and continue",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    148,
+    200
+   ]
+  },
+  "LLM_TASK_SKILL_IDENTITY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed Skill binding, unit layout or selective-OL evidence contract no longer matches registry/contract",
+   "proceed_means": "re-seal the unit under the current Skill/contract and execute; record change",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    152,
+    198
+   ],
+   "decision_note": "Skill changed after sealing"
+  },
+  "LLM_TASK_WRITE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "An allowlisted read/write path escapes the governed root or is malformed/not UTF-8",
+   "proceed_means": "NONE-SAFE: Terminate should report the unit coordinates NOT_ASSESSED with the offending path",
+   "modules": [
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    141,
+    200
+   ],
+   "decision_note": "write outside the task allowlist"
+  },
+  "LOCK_ERROR": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Another session/process holds the BIC commit lock",
+   "proceed_means": "Wait and retry the commit; if still locked leave unit uncommitted NOT_ASSESSED and continue. Terminate reports lock holder",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    36,
+    67,
+    153,
+    202
+   ],
+   "decision_note": "PO Q1: live lock held by another session"
+  },
+  "MEMORY_GOVERNANCE_ERROR": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Re-submission after a partial commit, or ID collision in BIC memory",
+   "proceed_means": "If the committed operation matches this task, mark INSPECT COMMITTED and continue; else NOT_ASSESSED and continue",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    37
+   ]
+  },
+  "MENU_CONTROLLER_COMMAND_FAILED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller subprocess crashed without a reason_code",
+   "proceed_means": "Mark unit NOT_ASSESSED and continue (circuit-break if systemic); Terminate reports stderr",
+   "modules": [
+    "BIC",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    38,
+    154,
+    203
+   ],
+   "decision_note": "a crash in one unit's command; skip the unit, diagnostics for the developer"
+  },
+  "MISSING_WORK_UNIT_RESULT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "STC unit results duplicate/missing/drift from the immutable plan, or duplicate finding identity",
+   "proceed_means": "aggregate reconciled units, report the rest NOT_ASSESSED; dedupe duplicate findings",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    118
+   ]
+  },
+  "MODEL_QUALIFICATION_FAILED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "No qualified route for the Skill on the selected provider, or qualification evidence stale",
+   "proceed_means": "run on the provisional/default route and record the unqualified route in the report",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    155,
+    189
+   ]
+  },
+  "MODEL_QUALIFICATION_UNRELIABLE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "Only evidence for the live route is FAILED/UNRELIABLE",
+   "proceed_means": "Run on the failed/unreliable route anyway; findings labeled with that qualification",
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    189
+   ]
+  },
+  "MODEL_SELECTION_REQUIRED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "NCA_BATCH_COVERAGE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_BATCH_INPUT_MISSING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_BATCH_NO_ADMITTED_MEMBERS": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_BATCH_SINGLETON_FAILED": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_CHECK_POLICY_ALL_OFF": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Job check defaults missing/unknown keys or every check OFF",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    93
+   ]
+  },
+  "NCA_CHECK_POLICY_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Job check defaults missing/unknown keys or every check OFF",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    93
+   ]
+  },
+  "NCA_EXTRACTION_EVIDENCE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_EXTRACTION_PAYLOAD_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Model-side code outside the retry set (provider rejected the request schema, Skill files missing, payload/conventions unbuildable, receipt invariant)",
+   "proceed_means": "mark that batch NOT_ASSESSED with the code and continue with the next batch; a systemic cause yields an all-NOT_ASSESSED report stating the code",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    72
+   ]
+  },
+  "NCA_EXTRACTION_SCHEMA_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_INPUT_EXCEEDS_LIMIT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "Source defects, oversize inputs, unindexed or undrafted verses",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    52
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  },
+  "NCA_JOB_BINDING_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "damaged Job binding"
+  },
+  "NCA_MAPPING_BASELINE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "DEVELOPER",
+   "cause": "Package ENG-to-ORG mapping disagrees with the configured eng.vrs baseline for the scope book",
+   "proceed_means": "run with the package mapping and report the listed Western references NOT_ASSESSED (mapping disputed)",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    69
+   ],
+   "decision_note": "run labeled with the package mapping"
+  },
+  "NCA_MODEL_PAYLOAD_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Model-side code outside the retry set (provider rejected the request schema, Skill files missing, payload/conventions unbuildable, receipt invariant)",
+   "proceed_means": "mark that batch NOT_ASSESSED with the code and continue with the next batch; a systemic cause yields an all-NOT_ASSESSED report stating the code",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    72
+   ]
+  },
+  "NCA_MODEL_PROVIDER_FAILED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Any executor exception except route/rate/schema codes is wrapped as NCA_MODEL_PROVIDER_FAILED",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    58
+   ]
+  },
+  "NCA_MODEL_RATE_LIMITED": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider rate/usage limit (credits/quota)",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    59
+   ]
+  },
+  "NCA_MODEL_RECEIPT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Model-side code outside the retry set (provider rejected the request schema, Skill files missing, payload/conventions unbuildable, receipt invariant)",
+   "proceed_means": "mark that batch NOT_ASSESSED with the code and continue with the next batch; a systemic cause yields an all-NOT_ASSESSED report stating the code",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    72
+   ]
+  },
+  "NCA_MODEL_RESPONSE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Model output rejected (envelope or per-item) for a batch",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    53
+   ]
+  },
+  "NCA_MODEL_ROUTE_CHANGED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "DEVELOPER",
+   "cause": "Installed SKILL.md, extraction schema or phase-contract files differ from the Run seal (SAGE update)",
+   "proceed_means": "re-seal the Run to the installed contract; batches keyed to the old contract are re-extracted; report states the contract switch and which batches used which",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    70,
+    71
+   ],
+   "decision_note": "PO Q3; the contract-change meaning (P1) still shares this code (RS-12)"
+  },
+  "NCA_MODEL_ROUTE_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Route cannot be resolved/sealed when the Run is created (provider disabled, provider identity differs, no qualified route)",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    92
+   ]
+  },
+  "NCA_MODEL_SCHEMA_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Model-side code outside the retry set (provider rejected the request schema, Skill files missing, payload/conventions unbuildable, receipt invariant)",
+   "proceed_means": "mark that batch NOT_ASSESSED with the code and continue with the next batch; a systemic cause yields an all-NOT_ASSESSED report stating the code",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    72
+   ]
+  },
+  "NCA_MODEL_SKILL_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Model-side code outside the retry set (provider rejected the request schema, Skill files missing, payload/conventions unbuildable, receipt invariant)",
+   "proceed_means": "mark that batch NOT_ASSESSED with the code and continue with the next batch; a systemic cause yields an all-NOT_ASSESSED report stating the code",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    72
+   ]
+  },
+  "NCA_NO_ADMITTED_PHASE_EVIDENCE": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Planned calls > 0 but no batch admitted a checkpoint (every batch failed: provider, rate limit, or every response rejected)",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    54
+   ]
+  },
+  "NCA_PACKAGE_BINDING_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "The Job's NCA reference package binding is invalid.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "Job configuration"
+  },
+  "NCA_PHASE_CHECKPOINT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "Checkpoint ledger, attempt artifact or staged publication files corrupt or differing",
+   "proceed_means": "discard the invalid checkpoint(s) or staged publication and redo those batches / republish; report says which batches were redone",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    73
+   ]
+  },
+  "NCA_REFERENCE_CHECKSUM_FAILED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "reference package damaged"
+  },
+  "NCA_REFERENCE_MANIFEST_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "reference package damaged"
+  },
+  "NCA_REFERENCE_NOT_BUNDLED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "reference package missing"
+  },
+  "NCA_REFERENCE_NOT_IMPORTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "reference package missing"
+  },
+  "NCA_REFERENCE_NOT_QUALIFIED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed package bundle is not qualified when execution inputs or scope projection are built",
+   "proceed_means": "run against the package and label every finding/coverage line 'reference package not qualified'",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    74
+   ]
+  },
+  "NCA_REFERENCE_PACKAGE_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68,
+    75
+   ],
+   "decision_note": "stale sealed input"
+  },
+  "NCA_REFERENCE_PUBLICATION_CONFLICT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "reference package conflict"
+  },
+  "NCA_REPORT_TRANSLATION_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "The NCA report cannot be rendered in the Job's report language.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "Proceed publishes the report in English, labeled"
+  },
+  "NCA_RESULT_COVERAGE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Staged output/receipt differs from a fresh replay of checkpoints, planning or receipts",
+   "proceed_means": "discard the staged publication and republish from current validated checkpoints",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    76,
+    77,
+    78,
+    82
+   ],
+   "decision_note": "publish what reconciles"
+  },
+  "NCA_RESULT_EVIDENCE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "Staged output/receipt differs from a fresh replay of checkpoints, planning or receipts",
+   "proceed_means": "discard the staged publication and republish from current validated checkpoints",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    76,
+    78
+   ],
+   "decision_note": "republish from validated checkpoints"
+  },
+  "NCA_RESULT_FINDING_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Chapter grouping or rendering rejects the validated result, or a report write fails",
+   "proceed_means": "publish the chapters that render and list failed chapters with cause in the Job summary",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    77
+   ],
+   "decision_note": "publish what reconciles"
+  },
+  "NCA_RESULT_LIMITATION_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Result builder produced a document the validator rejects (or old receipts' task_version after an update, results.py:353)",
+   "proceed_means": "NONE-SAFE: Terminate should report the invalid field and keep checkpoints for a fixed build to republish",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    78
+   ]
+  },
+  "NCA_RESULT_POLICY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Result builder produced a document the validator rejects (or old receipts' task_version after an update, results.py:353)",
+   "proceed_means": "NONE-SAFE: Terminate should report the invalid field and keep checkpoints for a fixed build to republish",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    78
+   ]
+  },
+  "NCA_RESULT_RECEIPT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P3",
+   "who_fixes": "DEVELOPER",
+   "cause": "Staged output/receipt differs from a fresh replay of checkpoints, planning or receipts",
+   "proceed_means": "discard the staged publication and republish from current validated checkpoints",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    76,
+    78
+   ],
+   "decision_note": "republish from validated checkpoints"
+  },
+  "NCA_RESULT_REFERENCE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Chapter grouping or rendering rejects the validated result, or a report write fails",
+   "proceed_means": "publish the chapters that render and list failed chapters with cause in the Job summary",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    77
+   ],
+   "decision_note": "publish what reconciles"
+  },
+  "NCA_RESULT_SCHEMA_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Chapter grouping or rendering rejects the validated result, or a report write fails",
+   "proceed_means": "publish the chapters that render and list failed chapters with cause in the Job summary",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    77,
+    78
+   ],
+   "decision_note": "publish what reconciles"
+  },
+  "NCA_RESULT_SUMMARY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Result builder produced a document the validator rejects (or old receipts' task_version after an update, results.py:353)",
+   "proceed_means": "NONE-SAFE: Terminate should report the invalid field and keep checkpoints for a fixed build to republish",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    78
+   ]
+  },
+  "NCA_RUN_ALREADY_ACTIVE": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Operator starts a Run while the Job already has an open Run",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    94
+   ]
+  },
+  "NCA_RUN_NOT_ACTIVE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "Run is not the Job's active Run (pointer replaced or unreadable, or FAILED Run superseded)",
+   "proceed_means": "re-activate this Run (when no other Run is open) and continue",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    79
+   ]
+  },
+  "NCA_RUN_SNAPSHOT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "check-policy.json missing/unparseable/hash mismatch/schema or limitation contract invalid; model contract missing",
+   "proceed_means": "NONE-SAFE: checkpoints are keyed to the policy bytes; Terminate should report 'sealed Run policy damaged; start a new Run' with the file path",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    80
+   ]
+  },
+  "NCA_SCOPE_OUTSIDE_VRS": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Requested scope endpoints or chapters are absent from the WIP's effective (LIVE, unsealed) versification; Run creation only ran the generic scope check",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    55
+   ]
+  },
+  "NCA_STYLE_PROFILE_CONFLICT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68
+   ],
+   "decision_note": "style profile conflict"
+  },
+  "NCA_STYLE_PROFILE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68,
+    81
+   ],
+   "decision_note": "style profile damaged"
+  },
+  "NCA_STYLE_PROFILE_NOT_CONFIGURED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "The Job has no number-style profile configured.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "Job configuration"
+  },
+  "NCA_STYLE_PROFILE_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed Run style copy changed/absent-state mismatch, or sealed profile no longer validates after a schema update",
+   "proceed_means": "continue with standard language profile data (as for a Job without a profile); batches already extracted under the old conventions are redone; report states the profile was dropped",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    81
+   ],
+   "decision_note": "stale sealed input"
+  },
+  "NCA_TASK_BINDING_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Finalized task/submission/control disagree, sealed report-language settings inconsistent, accepted result differs from receipt-bound output, coverage does not reconcile",
+   "proceed_means": "language inconsistency: publish in the primary language and say so; other codes NONE-SAFE: Terminate reports the mismatch and must not mark the Run COMPLETE",
+   "modules": [
+    "NCA",
+    "RUN"
+   ],
+   "inventory_rows": [
+    82,
+    84,
+    208
+   ],
+   "decision_note": "damaged Run state"
+  },
+  "NCA_TASK_COVERAGE_CONFLICT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Run already owns a task whose expected_unit_ids differ from the recomputed ones (live VRS or package changed), or its manifest is unreadable",
+   "proceed_means": "create a replacement task for the current coverage, reuse checkpoints whose PhaseKey still matches; report says coverage changed",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    83
+   ],
+   "decision_note": "damaged Run state"
+  },
+  "NCA_TASK_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Task manifest/control unreadable or inconsistent, scope differs from seal, controller returned unexpected shape",
+   "proceed_means": "NONE-SAFE: Terminate should report the task path and the inconsistency; a new Run is needed",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    84
+   ]
+  },
+  "NCA_TASK_MANIFEST_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Task manifest/control unreadable or inconsistent, scope differs from seal, controller returned unexpected shape",
+   "proceed_means": "NONE-SAFE: Terminate should report the task path and the inconsistency; a new Run is needed",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    84
+   ]
+  },
+  "NCA_TASK_PARTITIONING_UNSUPPORTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Task manifest/control unreadable or inconsistent, scope differs from seal, controller returned unexpected shape",
+   "proceed_means": "NONE-SAFE: Terminate should report the task path and the inconsistency; a new Run is needed",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    84
+   ]
+  },
+  "NCA_TASK_SCOPE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Task manifest/control unreadable or inconsistent, scope differs from seal, controller returned unexpected shape",
+   "proceed_means": "NONE-SAFE: Terminate should report the task path and the inconsistency; a new Run is needed",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    84
+   ]
+  },
+  "NCA_TRANSPORT_INVALID": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "One verse unit's source locator/offsets/projection does not resolve exactly against its sealed USJ slice",
+   "proceed_means": null,
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    56
+   ]
+  },
+  "NCA_WIP_SNAPSHOT_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "Every Continue revalidates the LIVE Job bindings (package in library, style in library, Job snapshot) even though the Run executes from its own sealed copies; fires after a SAGE update re-pins the bundled package or a style file is edited/removed",
+   "proceed_means": "skip the live Job-binding check and continue on the Run's sealed snapshot (sealed package inventory is still verified at task level); report notes the Job binding drift",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    68,
+    85,
+    86
+   ],
+   "decision_note": "stale sealed input"
+  },
+  "NO_PROVISIONAL_SKILL_ROUTE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "No enabled, available route is qualified for the Skill (or Skill policy/registry identity missing)",
+   "proceed_means": "Run on the selected provider's current route as UNQUALIFIED and label findings; registry-identity branches NONE-SAFE",
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    190
+   ],
+   "decision_note": "no route at all"
+  },
+  "NO_QUALIFIED_MODEL_AVAILABLE": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "NO_QUALIFIED_SKILL_ROUTE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "Route can no longer be resolved for nca-numbers when the sealed task executes",
+   "proceed_means": "run under the sealed route snapshot, labeled unqualified in the report",
+   "modules": [
+    "NCA",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    87,
+    92,
+    155,
+    190
+   ],
+   "decision_note": "PO Q3"
+  },
+  "OL_ANALYSIS_INTEGRITY": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "OL text defect at requested verse, OL request under prohibited policy, WIP portion without text, partially invalid findings, MACULA checksum mismatch",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    123
+   ]
+  },
+  "OL_AUTHORITY_PROFILE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Inherited REWRITE OL authority profile unreadable",
+   "proceed_means": "SELF-CHECK without OL evidence, note in report; Terminate reports profile path",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    39,
+    143
+   ],
+   "decision_note": "damaged configuration"
+  },
+  "OL_AUTHORITY_PROFILE_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Language profile or OL authority profile not configured/invalid/inactive",
+   "proceed_means": "run without the missing profile and mark the report LIMITED; NONE-SAFE for OL authority profile in STC (Terminate reports missing profile)",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    143
+   ]
+  },
+  "OL_CORRESPONDENCE_BOUNDARY_SPLIT": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "STC packet would cut a protected verse bridge in WIP/OL",
+   "proceed_means": "n/a: report affected coordinates NOT_ASSESSED",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    115
+   ]
+  },
+  "OL_REFERRAL_FIELDS_MISSING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "RTC findings.json fails schema/scope/receipt/OL-referral checks (generic validator errors recoded RTC_OUTPUT_INVALID)",
+   "proceed_means": "n/a",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    105
+   ]
+  },
+  "OPERATOR_OVERRIDE_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "An Operator override no longer matches the inputs it was recorded for.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "stale sealed input"
+  },
+  "PCC_CONTRACT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Run output/Job input JSONL unreadable, or a record PCC writes fails its own contract",
+   "proceed_means": "Read side: skip malformed rows and report them; write side: NONE-SAFE (engine bug)",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    98
+   ]
+  },
+  "PCC_CONTRACT_UNKNOWN": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Run output/Job input JSONL unreadable, or a record PCC writes fails its own contract",
+   "proceed_means": "Read side: skip malformed rows and report them; write side: NONE-SAFE (engine bug)",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    98
+   ]
+  },
+  "PCC_DISCOVERY_PARTIAL": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_FILE_ENCODING_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Run output/Job input JSONL unreadable, or a record PCC writes fails its own contract",
+   "proceed_means": "Read side: skip malformed rows and report them; write side: NONE-SAFE (engine bug)",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    98
+   ]
+  },
+  "PCC_FILE_MALFORMED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Run output/Job input JSONL unreadable, or a record PCC writes fails its own contract",
+   "proceed_means": "Read side: skip malformed rows and report them; write side: NONE-SAFE (engine bug)",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    98
+   ]
+  },
+  "PCC_GLOSSARY_RECORD_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "Glossary/language-facts record named by the journal is missing or edited",
+   "proceed_means": "Skip the affected rule/fact and report it as not applied",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    99
+   ]
+  },
+  "PCC_GLOSSARY_RECORD_TAMPERED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "OPERATOR",
+   "cause": "Glossary/language-facts record named by the journal is missing or edited",
+   "proceed_means": "Skip the affected rule/fact and report it as not applied",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    99
+   ]
+  },
+  "PCC_JOURNAL_CHAIN_BROKEN": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Decision journal hash chain broken or event identity invalid",
+   "proceed_means": "Run using the valid journal prefix only; report the broken event and the decisions left out",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    100
+   ],
+   "decision_note": "damaged decision journal"
+  },
+  "PCC_JOURNAL_EVENT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Decision journal hash chain broken or event identity invalid",
+   "proceed_means": "Run using the valid journal prefix only; report the broken event and the decisions left out",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    100
+   ],
+   "decision_note": "damaged decision journal"
+  },
+  "PCC_KIND_BEST_EFFORT": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_NEGATION_NOT_CHECKED": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_OL_PACKAGE_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "No OL analysis package while a reference list is pinned (the no-pin path reports PCC_SENSE_NOT_ASSESSED instead)",
+   "proceed_means": "Report the whole scope NOT_ASSESSED for the reference-list terms and finish",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    101
+   ]
+  },
+  "PCC_OL_RESOURCES_INTEGRITY": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Pinned PCC OL package checksum differs from Core pin",
+   "proceed_means": "Continue without the BSB alignment/groups (the code already supports resources=None) and report it",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    102
+   ],
+   "decision_note": "damaged OL resources"
+  },
+  "PCC_PHRASE_LINE_INVALID": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_PHRASE_NOT_IN_SOURCE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_PROJECT_EMPTY": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Re-snapshot finds no Scripture files in SOURCE/secondary/WIP",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    96
+   ]
+  },
+  "PCC_RULES_STALE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_RULE_CONFLICT": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PCC_RUN_INPUT_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "SOURCE, secondary SOURCE, WIP, decision journal or pinned reference list changed after Run creation (includes wrapped PCC_RL_CHANGED/PCC_RL_MISSING/PCC_RL_INTEGRITY)",
+   "proceed_means": "Re-seal the snapshot with the current inputs and run; Run notes which input changed. RL missing/corrupt: NONE-SAFE",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    103
+   ]
+  },
+  "PCC_RUN_SNAPSHOT_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed snapshot names another Run/Job",
+   "proceed_means": "NONE-SAFE; Terminate reports snapshot ids",
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    104
+   ]
+  },
+  "PCC_SENSE_NOT_ASSESSED": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Content/limitation notes",
+   "proceed_means": null,
+   "modules": [
+    "PCC"
+   ],
+   "inventory_rows": [
+    95
+   ]
+  },
+  "PROJECT_BINDING_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Project disabled/folder missing/book file missing, role or state changed (WIP not UNDER_REVIEW, REFERENCE not LOCKED), OL binding missing, Job not ACTIVE, task/Run or Job bindings mismatch",
+   "proceed_means": "continue with current Project/Job settings and record override; NONE-SAFE when a folder/book file is gone (Terminate reports which Project)",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    163
+   ]
+  },
+  "PROVIDER_EXECUTION_NOT_READY": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, outage, timeout, CLI not ready, route unavailable",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    21,
+    60,
+    128,
+    181
+   ]
+  },
+  "PROVIDER_ROUTE_IDENTITY_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "The provider or route that answered differs from the configured provider.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "PO Q5: provider identity differs from configuration"
+  },
+  "PROVIDER_ROUTE_UNAVAILABLE": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, outage, timeout, CLI not ready, route unavailable",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    21,
+    65,
+    87,
+    92,
+    130,
+    182
+   ],
+   "decision_note": "PO Q5: provider not ready or model gone"
+  },
+  "PROVISIONAL_OVERRIDE_NOT_AVAILABLE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P5",
+   "who_fixes": "OPERATOR",
+   "cause": "Provisional override route no longer offered",
+   "proceed_means": "Fall back to automatic routing",
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    191
+   ]
+  },
+  "REASONING_SELECTION_NOT_AVAILABLE": {
+   "class": "b",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Provider sign-in, installation or connection is not ready.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "REQUESTED_SCOPE_BLOCKED": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SOURCE/DONOR/TARGET USFM has in-scope defects (parser errors, duplicate/missing verses, bad markers) at task creation",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    13,
+    122
+   ]
+  },
+  "RESOURCE_WRITE_ROLE_PROHIBITED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A write was attempted to a Project that is read-only in this Job.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "write to a read-only Project"
+  },
+  "RESULT_COVERAGE_DRIFT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "STC unit results duplicate/missing/drift from the immutable plan, or duplicate finding identity",
+   "proceed_means": "aggregate reconciled units, report the rest NOT_ASSESSED; dedupe duplicate findings",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    118
+   ]
+  },
+  "RTC_APPROVED_PLAN_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Approved plan file malformed, not owned by this Run, or units inconsistent",
+   "proceed_means": "rebuild the plan from current inputs (as Restart would) and continue; record override",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    106
+   ]
+  },
+  "RTC_APPROVED_PLAN_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "WIP/REFERENCE text, binding, sizing policy or planner contract changed since the Operator approved the work plan",
+   "proceed_means": "re-plan remaining stages against current text/settings, keep finished stages, report that stages used different text versions",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    107
+   ],
+   "decision_note": "stale sealed input"
+  },
+  "RTC_CANONICAL_BOOK_ID_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller/plan inconsistency: unknown operation or stage, bad focus/context refs, missing Job/Run, unsupported book, missing verse index",
+   "proceed_means": "NONE-SAFE: Terminate reporting the affected scope",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    166
+   ]
+  },
+  "RTC_JOB_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller/plan inconsistency: unknown operation or stage, bad focus/context refs, missing Job/Run, unsupported book, missing verse index",
+   "proceed_means": "NONE-SAFE: Terminate reporting the affected scope",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    166
+   ]
+  },
+  "RTC_OL_CASE_ISOLATION_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Selective-OL request list empty/duplicated/outside parent scope, or OL resolutions do not reconcile one per request",
+   "proceed_means": "drop irreconcilable requests, report their target verses NOT_ASSESSED, finalize",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    108
+   ]
+  },
+  "RTC_OL_POLICY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Run check-policy snapshot missing/invalid or uses an unknown mode",
+   "proceed_means": "use the Job saved RTC policy for the rest of the Run and record override",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    109
+   ],
+   "decision_note": "damaged policy"
+  },
+  "RTC_OL_REFERRAL_SCOPE_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "RTC findings.json fails schema/scope/receipt/OL-referral checks (generic validator errors recoded RTC_OUTPUT_INVALID)",
+   "proceed_means": "n/a",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    105
+   ]
+  },
+  "RTC_OL_REQUEST_INVENTORY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Selective-OL request list empty/duplicated/outside parent scope, or OL resolutions do not reconcile one per request",
+   "proceed_means": "drop irreconcilable requests, report their target verses NOT_ASSESSED, finalize",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    108
+   ]
+  },
+  "RTC_OL_REQUEST_PROHIBITED": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "OL text defect at requested verse, OL request under prohibited policy, WIP portion without text, partially invalid findings, MACULA checksum mismatch",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    123
+   ]
+  },
+  "RTC_OL_TEXT_UNAVAILABLE": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "OL text defect at requested verse, OL request under prohibited policy, WIP portion without text, partially invalid findings, MACULA checksum mismatch",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    123
+   ]
+  },
+  "RTC_OUTPUT_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "RTC findings.json fails schema/scope/receipt/OL-referral checks (generic validator errors recoded RTC_OUTPUT_INVALID)",
+   "proceed_means": "n/a",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    105
+   ]
+  },
+  "RTC_PLANNER_VERSION_UNSUPPORTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Persisted plan uses a planner version this build does not support (old alpha Run)",
+   "proceed_means": "NONE-SAFE: Terminate and mark the Run LEGACY (no-migration rule)",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    156
+   ]
+  },
+  "RTC_POLICY_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Run check-policy snapshot missing/invalid or uses an unknown mode",
+   "proceed_means": "use the Job saved RTC policy for the rest of the Run and record override",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    109
+   ],
+   "decision_note": "damaged policy"
+  },
+  "RTC_POLICY_MODE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Run check-policy snapshot missing/invalid or uses an unknown mode",
+   "proceed_means": "use the Job saved RTC policy for the rest of the Run and record override",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    109
+   ],
+   "decision_note": "damaged policy"
+  },
+  "RTC_PREDECESSOR_FINGERPRINT_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Earlier stage result belongs to another Job/Run, or WIP/REF fingerprint changed since that stage",
+   "proceed_means": "fingerprint change: build next stage from current text, keep earlier findings, report version difference; Job/Run mismatch: NONE-SAFE (Terminate reports foreign predecessor)",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    110
+   ]
+  },
+  "RTC_PREDECESSOR_FINGERPRINT_MISSING": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Earlier stage result belongs to another Job/Run, or WIP/REF fingerprint changed since that stage",
+   "proceed_means": "fingerprint change: build next stage from current text, keep earlier findings, report version difference; Job/Run mismatch: NONE-SAFE (Terminate reports foreign predecessor)",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    110
+   ]
+  },
+  "RTC_PREDECESSOR_JOB_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Earlier stage result belongs to another Job/Run, or WIP/REF fingerprint changed since that stage",
+   "proceed_means": "fingerprint change: build next stage from current text, keep earlier findings, report version difference; Job/Run mismatch: NONE-SAFE (Terminate reports foreign predecessor)",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    110
+   ]
+  },
+  "RTC_PREDECESSOR_RESOURCE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Earlier stage result belongs to another Job/Run, or WIP/REF fingerprint changed since that stage",
+   "proceed_means": "fingerprint change: build next stage from current text, keep earlier findings, report version difference; Job/Run mismatch: NONE-SAFE (Terminate reports foreign predecessor)",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    110
+   ]
+  },
+  "RTC_PREDECESSOR_RUN_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Earlier stage result belongs to another Job/Run, or WIP/REF fingerprint changed since that stage",
+   "proceed_means": "fingerprint change: build next stage from current text, keep earlier findings, report version difference; Job/Run mismatch: NONE-SAFE (Terminate reports foreign predecessor)",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    110
+   ]
+  },
+  "RTC_REVIEW_EVIDENCE_INCOMPLETE": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "RTC findings.json fails schema/scope/receipt/OL-referral checks (generic validator errors recoded RTC_OUTPUT_INVALID)",
+   "proceed_means": "n/a",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    105
+   ]
+  },
+  "RTC_REVIEW_EVIDENCE_MISSING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "RTC findings.json fails schema/scope/receipt/OL-referral checks (generic validator errors recoded RTC_OUTPUT_INVALID)",
+   "proceed_means": "n/a",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    105
+   ]
+  },
+  "RTC_ROUTE_LIMIT_EXCEEDED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "A single verse/bridge or unit packet exceeds hard limits (unplannable spans are normally reported at planning; these are residual raises)",
+   "proceed_means": "n/a: report the span NOT_ASSESSED and plan the rest",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    120
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  },
+  "RTC_SEQUENTIAL_ORDER_VIOLATION": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A later unit is finalized while an earlier one is unfinished",
+   "proceed_means": "continue with the earliest unfinished unit and accept later finished units",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    157
+   ],
+   "decision_note": "damaged Run state"
+  },
+  "RTC_STAGE_CASE_PORTION_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Selective-OL evidence identity or review-portion/stage-case metadata inconsistent",
+   "proceed_means": "rebuild the affected stage task from its inherited request ledger; if not possible report those coordinates NOT_ASSESSED and finalize",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    112
+   ]
+  },
+  "RTC_STAGE_COVERAGE_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Partitioned stage atoms differ from the generated sealed tasks",
+   "proceed_means": "proceed with generated tasks and report uncovered coordinates NOT_ASSESSED",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    111
+   ]
+  },
+  "RTC_TASK_CONTRACT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "DEVELOPER",
+   "cause": "Selective-OL evidence identity or review-portion/stage-case metadata inconsistent",
+   "proceed_means": "rebuild the affected stage task from its inherited request ledger; if not possible report those coordinates NOT_ASSESSED and finalize",
+   "modules": [
+    "RTC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    112,
+    152
+   ]
+  },
+  "RTC_TASK_RESULT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller returned no/unknown structured result, unsupported continuation status, or task manifest missing",
+   "proceed_means": "NONE-SAFE: Terminate reporting the controller response",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    167
+   ]
+  },
+  "RTC_TASK_ROLLBACK_BOUNDARY_VIOLATION": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Rollback after a failed stage creation would delete a task outside this Run",
+   "proceed_means": "NONE-SAFE: Terminate reporting the original stage-creation error",
+   "modules": [
+    "RTC"
+   ],
+   "inventory_rows": [
+    113
+   ]
+  },
+  "RTC_UNSPLITTABLE_BRIDGE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "A single verse/bridge or unit packet exceeds hard limits (unplannable spans are normally reported at planning; these are residual raises)",
+   "proceed_means": "n/a: report the span NOT_ASSESSED and plan the rest",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    120
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  },
+  "RTC_UNSPLITTABLE_WIP": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "A single verse/bridge or unit packet exceeds hard limits (unplannable spans are normally reported at planning; these are residual raises)",
+   "proceed_means": "n/a: report the span NOT_ASSESSED and plan the rest",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    120
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  },
+  "RTC_VRS_INDEX_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller/plan inconsistency: unknown operation or stage, bad focus/context refs, missing Job/Run, unsupported book, missing verse index",
+   "proceed_means": "NONE-SAFE: Terminate reporting the affected scope",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    166
+   ]
+  },
+  "RUN_CONTINUATION_FAILED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Missing manifest, empty/corrupt plan, or unexpected Python exception",
+   "proceed_means": "Missing manifest: mark unit NOT_ASSESSED, continue. Empty plan: NONE-SAFE, Terminate reports plan path",
+   "modules": [
+    "BIC",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    47,
+    158,
+    204
+   ],
+   "decision_note": "damaged Run state"
+  },
+  "SAW_TASK_RESULT_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "The model's output was incomplete or did not meet the task contract.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "SECONDARY_REPORT_RENDERING_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Secondary-language rendering of report items fails",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    129
+   ],
+   "decision_note": "assistive output: degrades, never stops"
+  },
+  "SECONDARY_REPORT_ROUTE_MISSING": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Secondary-language rendering of report items fails",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    129
+   ],
+   "decision_note": "assistive output: degrades, never stops"
+  },
+  "SECONDARY_REPORT_ROUTE_UNAVAILABLE": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Secondary-language rendering of report items fails",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    129
+   ],
+   "decision_note": "assistive output: degrades, never stops"
+  },
+  "SFM_ROUTE_PRIMARY_COVERAGE_MISMATCH": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Routed SFM stream does not exactly cover the planned primary verse range",
+   "proceed_means": "n/a if source: report uncovered verses NOT_ASSESSED; else treat as c",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    124
+   ]
+  },
+  "SKILL_ROUTE_EVIDENCE_STALE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P4",
+   "who_fixes": "OPERATOR",
+   "cause": "No qualified route for the Skill on the selected provider, or qualification evidence stale",
+   "proceed_means": "run on the provisional/default route and record the unqualified route in the report",
+   "modules": [
+    "SHARED",
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    155,
+    192
+   ]
+  },
+  "SQS_ALL_ENDPOINTS_FAILED": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "SQS_CONFIG_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "SQS_ENDPOINT_INSECURE": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "SQS_ENDPOINT_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "SQS_NO_ENDPOINT_CONFIGURED": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "SQS_REQUEST_REJECTED": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "SQS_RESPONSE_INVALID": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "SQS server unreachable/rejecting or bundle untrusted",
+   "proceed_means": null,
+   "modules": [
+    "SQS"
+   ],
+   "inventory_rows": [
+    211
+   ]
+  },
+  "STC_CANONICAL_BOOK_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller/plan inconsistency: unknown operation or stage, bad focus/context refs, missing Job/Run, unsupported book, missing verse index",
+   "proceed_means": "NONE-SAFE: Terminate reporting the affected scope",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    166
+   ]
+  },
+  "STC_OL_AUTHORITY_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "STC task binds no/invalid primary OL authority or testament routing differs from selected OL",
+   "proceed_means": "re-seal the unit with the Job current OL binding; NONE-SAFE when no OL authority is bound (Terminate reports missing OL binding)",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    119
+   ]
+  },
+  "STC_OUTPUT_INVALID": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "STC findings.json fails schema, or contains duplicate finding identity",
+   "proceed_means": "n/a",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    116
+   ]
+  },
+  "STC_PLANNER_VERSION_UNSUPPORTED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Persisted plan uses a planner version this build does not support (old alpha Run)",
+   "proceed_means": "NONE-SAFE: Terminate and mark the Run LEGACY (no-migration rule)",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    156
+   ]
+  },
+  "STC_REPORT_LANGUAGE_MISMATCH": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "The model's output was incomplete or did not meet the task contract.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "STC_SEQUENTIAL_ORDER_VIOLATION": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A later unit is finalized while an earlier one is unfinished",
+   "proceed_means": "continue with the earliest unfinished unit and accept later finished units",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    157
+   ],
+   "decision_note": "damaged Run state"
+  },
+  "STC_TASK_CONTRACT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P1",
+   "who_fixes": "OPERATOR",
+   "cause": "The STC task contract differs from the current task contract.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "as RTC_TASK_CONTRACT_INVALID"
+  },
+  "STC_TASK_RESULT_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller returned no/unknown structured result, unsupported continuation status, or task manifest missing",
+   "proceed_means": "NONE-SAFE: Terminate reporting the controller response",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    167
+   ]
+  },
+  "STC_VRS_INDEX_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "Controller/plan inconsistency: unknown operation or stage, bad focus/context refs, missing Job/Run, unsupported book, missing verse index",
+   "proceed_means": "NONE-SAFE: Terminate reporting the affected scope",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    166
+   ]
+  },
+  "STC_WIP_MISSING": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "WIP has no text anywhere in the requested scope (partial gaps are already reported NOT_ASSESSED)",
+   "proceed_means": "n/a: report whole scope NOT_ASSESSED and complete the Run",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    117
+   ]
+  },
+  "STC_WIP_PORTION_MISSING": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "OL text defect at requested verse, OL request under prohibited policy, WIP portion without text, partially invalid findings, MACULA checksum mismatch",
+   "proceed_means": "n/a",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    123
+   ]
+  },
+  "STC_WORK_UNIT_PLAN_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "STC unit results duplicate/missing/drift from the immutable plan, or duplicate finding identity",
+   "proceed_means": "aggregate reconciled units, report the rest NOT_ASSESSED; dedupe duplicate findings",
+   "modules": [
+    "STC"
+   ],
+   "inventory_rows": [
+    118
+   ]
+  },
+  "TARGET_HISTORY_AFTER_SCOPE_EMPTY": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "History record fails after the TARGET transaction already committed",
+   "proceed_means": "NONE-SAFE: TARGET already written without history/revert record. Terminate must report transaction id, target file and that the scope changed without history",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    40
+   ]
+  },
+  "TARGET_HISTORY_ENTRY_EXISTS": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A TARGET history entry with the same identity already exists.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [],
+   "decision_note": "RS-1: TARGET history collision"
+  },
+  "TARGET_HISTORY_NOT_FOUND": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Revert TARGET Scope menu/CLI",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    51
+   ]
+  },
+  "TARGET_REVERT_CONFLICT": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Revert TARGET Scope menu/CLI",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    51
+   ]
+  },
+  "TARGET_REVERT_POST_MERGE_MISMATCH": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Revert TARGET Scope menu/CLI",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    51
+   ]
+  },
+  "TARGET_SCOPE_BRIDGE_CROSSES_BOUNDARY": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "A TARGET/candidate verse bridge crosses the bounded scope edge",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    14
+   ]
+  },
+  "TARGET_SCOPE_CHAPTER_MISSING": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "The TARGET scope names a chapter the TARGET book does not have.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "TARGET_SCOPE_COMPLEX_VERSE_UNSUPPORTED": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Existing TARGET (or candidate) has a complex verse label (e.g. 5a) inside the scope",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    15
+   ]
+  },
+  "TARGET_SCOPE_INSERT_BRIDGE_UNSUPPORTED": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "New verse/bridge overlaps an existing TARGET verse",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    16
+   ]
+  },
+  "TARGET_SCOPE_KEPT_VERSE_CHANGED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Merged text altered a verse that preflight said must stay unchanged",
+   "proceed_means": "Leave unit uncommitted (TARGET untouched), NOT_ASSESSED with coordinates, continue; never write merged text. Terminate reports scope + kept verses",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    41
+   ]
+  },
+  "TARGET_SCOPE_OUTSIDE_CONTENT_CHANGED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Merge did not reproduce candidate in scope / changed content outside scope",
+   "proceed_means": "COMMIT: leave this unit uncommitted (TARGET untouched, merged text never written), record NOT_ASSESSED with coordinates, continue next unit; Terminate reports scope + expected/actual hashes",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    42
+   ]
+  },
+  "TARGET_SCOPE_POST_MERGE_MISMATCH": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Merge did not reproduce candidate in scope / changed content outside scope",
+   "proceed_means": "COMMIT: leave this unit uncommitted (TARGET untouched, merged text never written), record NOT_ASSESSED with coordinates, continue next unit; Terminate reports scope + expected/actual hashes",
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    42
+   ]
+  },
+  "TARGET_SCOPE_SOURCE_EMPTY": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "No projected TARGET verse blocks for the scope",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    17
+   ]
+  },
+  "TARGET_SCOPE_VERSE_SHAPE_MISMATCH": {
+   "class": "a",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "OPERATOR",
+   "cause": "Existing TARGET verse/bridge shape differs from candidate (normally pre-excluded by preflight left_out)",
+   "proceed_means": null,
+   "modules": [
+    "BIC"
+   ],
+   "inventory_rows": [
+    18
+   ]
+  },
+  "TASK_READ_EVIDENCE_CLASS_CONFLICT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A task read has no or conflicting evidence classification",
+   "proceed_means": "NONE-SAFE: Terminate reporting the unclassified read",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    159
+   ]
+  },
+  "TASK_READ_EVIDENCE_CLASS_INVALID": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "A task read has no or conflicting evidence classification",
+   "proceed_means": "NONE-SAFE: Terminate reporting the unclassified read",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    159
+   ]
+  },
+  "TASK_ROUTE_BYPASS_PROHIBITED": {
+   "class": "n",
+   "retry": false,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "Explicit provider/model flags passed to task execute",
+   "proceed_means": null,
+   "modules": [
+    "PROVIDER"
+   ],
+   "inventory_rows": [
+    194
+   ]
+  },
+  "TASK_SUBMISSION_TAMPERED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "Sealed manifest/prompt/allowlist/receipt differs from trusted control or path escapes",
+   "proceed_means": "Discard (archive) this unit's output, mark NOT_ASSESSED, TARGET untouched, continue; never commit. Terminate reports differing artifact",
+   "modules": [
+    "BIC",
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    43,
+    89,
+    160
+   ],
+   "decision_note": "PO Q1: isolate the unit"
+  },
+  "TRANSACTION_ERROR": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "DEVELOPER",
+   "cause": "File transaction cannot stage/commit/verify (outside roots, not a regular file, IO/verify failure)",
+   "proceed_means": "NONE-SAFE while a journal is incomplete (must recover first). After recovery: leave unit uncommitted NOT_ASSESSED, continue. Terminate reports transaction id + recover command",
+   "modules": [
+    "BIC",
+    "RUN"
+   ],
+   "inventory_rows": [
+    44,
+    206
+   ],
+   "decision_note": "PO Q1: incomplete TARGET transaction"
+  },
+  "USFM_PROTECTED_MARKER_MISMATCH": {
+   "class": "a",
+   "retry": true,
+   "proceed": null,
+   "who_fixes": "DEVELOPER",
+   "cause": "The model's output was incomplete or did not meet the task contract.",
+   "proceed_means": null,
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": []
+  },
+  "VALIDATION_ERROR": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "SOURCE or DONOR lacks the book file for the scope",
+   "proceed_means": null,
+   "modules": [
+    "BIC",
+    "RTC",
+    "SHARED",
+    "RUN"
+   ],
+   "inventory_rows": [
+    19,
+    20,
+    33,
+    40,
+    45,
+    46,
+    47,
+    50,
+    110,
+    114,
+    124,
+    125,
+    136,
+    138,
+    150,
+    156,
+    159,
+    161,
+    162,
+    163,
+    164,
+    165,
+    166,
+    167,
+    207,
+    208
+   ],
+   "decision_note": "generic: meanings range from source text to damaged state; step 3 gives each raise its own code"
+  },
+  "WORKFLOW_CONTROLLER_UNAVAILABLE": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P5",
+   "who_fixes": "OPERATOR",
+   "cause": "Settings/overrides changed mid-Run or initialization/qualification not ready",
+   "proceed_means": "Re-run workspace initialization automatically then continue; NONE-SAFE to create tasks on stale settings without it",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    48,
+    168
+   ],
+   "decision_note": "PO Q2: re-initialize without asking"
+  },
+  "WORKFLOW_QUALIFICATION_NOT_VALIDATED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P7",
+   "who_fixes": "OPERATOR",
+   "cause": "Settings/overrides changed mid-Run or initialization/qualification not ready",
+   "proceed_means": "Re-run workspace initialization automatically then continue; NONE-SAFE to create tasks on stale settings without it",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    48,
+    168
+   ],
+   "decision_note": "workflow not qualified"
+  },
+  "WORKSPACE_INITIALIZATION_BLOCKED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P5",
+   "who_fixes": "OPERATOR",
+   "cause": "Settings/overrides changed mid-Run or initialization/qualification not ready",
+   "proceed_means": "Re-run workspace initialization automatically then continue; NONE-SAFE to create tasks on stale settings without it",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    48,
+    168
+   ],
+   "decision_note": "PO Q2: re-initialize without asking"
+  },
+  "WORKSPACE_INITIALIZATION_INPUT_REQUIRED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P5",
+   "who_fixes": "OPERATOR",
+   "cause": "Settings/overrides changed mid-Run or initialization/qualification not ready",
+   "proceed_means": "Re-run workspace initialization automatically then continue; NONE-SAFE to create tasks on stale settings without it",
+   "modules": [
+    "BIC",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    48,
+    168
+   ],
+   "decision_note": "PO Q2: re-initialize without asking"
+  },
+  "WORK_UNIT_NOT_FINALIZED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "Finalized task/submission/control disagree, sealed report-language settings inconsistent, accepted result differs from receipt-bound output, coverage does not reconcile",
+   "proceed_means": "language inconsistency: publish in the primary language and say so; other codes NONE-SAFE: Terminate reports the mismatch and must not mark the Run COMPLETE",
+   "modules": [
+    "NCA",
+    "SHARED"
+   ],
+   "inventory_rows": [
+    82,
+    136
+   ],
+   "decision_note": "finalize what reconciles"
+  },
+  "WORK_UNIT_RECORD_EXCEEDS_LIMIT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "A single verse/bridge or unit packet exceeds hard limits (unplannable spans are normally reported at planning; these are residual raises)",
+   "proceed_means": "n/a: report the span NOT_ASSESSED and plan the rest",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    120
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  },
+  "WORK_UNIT_REQUIRED_SPAN_EXCEEDS_LIMIT": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P2",
+   "who_fixes": "DEVELOPER",
+   "cause": "A single verse/bridge or unit packet exceeds hard limits (unplannable spans are normally reported at planning; these are residual raises)",
+   "proceed_means": "n/a: report the span NOT_ASSESSED and plan the rest",
+   "modules": [
+    "SHARED"
+   ],
+   "inventory_rows": [
+    120
+   ],
+   "decision_note": "PO Q6: size limit, not a text error"
+  }
+ }
+}

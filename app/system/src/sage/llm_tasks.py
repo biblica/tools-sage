@@ -2089,7 +2089,7 @@ def _resolve_task_route(
     if status.provider != provider:
         raise ValidationError(
             "Provider status identity differs from the configured provider",
-            code="PROVIDER_ROUTE_UNAVAILABLE",
+            code="PROVIDER_ROUTE_IDENTITY_MISMATCH",  # PO Q5: Operator choice, not an outage
         )
     if provider in GOVERNED_CLI_PROVIDER_IDS:
         cache_provider_catalog(config.root, status)
@@ -2097,7 +2097,7 @@ def _resolve_task_route(
     if route.identity.provider != provider:
         raise ValidationError(
             "Resolved route provider differs from the configured provider",
-            code="PROVIDER_ROUTE_UNAVAILABLE",
+            code="PROVIDER_ROUTE_IDENTITY_MISMATCH",  # PO Q5: Operator choice, not an outage
         )
     return executor, status, route
 

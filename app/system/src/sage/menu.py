@@ -4037,6 +4037,11 @@ class SageControlCenter:
                 )
             if len(blocking_issues) > 12:
                 self.io.write(f"  ... {len(blocking_issues) - 12} additional defect(s).")
+        stop = event.get("stop") or {}
+        if stop.get("who_fixes"):
+            self.io.write(
+                "Who can fix it: " + ("the Operator" if stop["who_fixes"] == "OPERATOR" else "the SAGE developers")
+            )
         if event.get("next_action"):
             self.io.write(f"Next action: {operator_text(self.root, str(event['next_action']))}")
         self.io.write(f"Diagnostic report: {operator_path(self.root, event['report_path'])}")
