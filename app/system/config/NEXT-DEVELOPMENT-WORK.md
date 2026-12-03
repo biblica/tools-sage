@@ -35,6 +35,12 @@
     SDBH fields).
   - Before building: run a small A/B on OL-triggering fixtures, with and without the annotation, to confirm a
     quality gain. The pinned tables are already cached for NCA (`index_build/macula.py`).
+- [ ] **Testing bypass mode (`./sage --godmode`) for alpha and beta testing.** Requested 2026-09-28; not
+  scoped. Two questions must be answered before any code: (1) what it bypasses (confirmation prompts,
+  qualification and routing requirements, validation stops, or a subset); (2) how it is kept out of a real
+  release (a build-policy check like `ENABLED_AUTOMATED_PROVIDER_IDS`, an environment variable, or both, and
+  a visible marker in every receipt and report produced while it is on). The never-block policy
+  (`TODO-20261203-001`) may remove most of the need, so revisit after it ships.
 - [ ] **NCA: replace part of the extraction LLM phase with deterministic code (app side first).** Audited
   read-only 2026-10-26. The app's only LLM phase is `EXTRACTION` (`numbers/model_tasks.py`); comparison,
   association and review classes are already local. Digit numerals are already read by code
