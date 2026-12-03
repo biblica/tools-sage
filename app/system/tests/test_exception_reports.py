@@ -1268,3 +1268,30 @@ def test_missing_structured_output_is_an_output_defect_not_an_outage() -> None:
     disposition, _boundary, _retry = classify_exception(ValidationError("no output", code=code))
     assert disposition == "TASK_OUTPUT_REJECTED"
     assert unit_failure_action(code, disposition, 1) == "RETRY"
+
+
+def test_incomplete_provider_output_is_recorded_as_rejected_output(make_workspace, monkeypatch) -> None:
+    """RS-7: a provider call that leaves outputs missing is a recorded, retryable rejection, not a silent stop."""
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "saw")
+    run = store.create_run(job, operation="rtc", scope="MAT 1:1")
+    manifest = run.root / "tasks" / "unit-1" / "task-manifest.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(
+        json.dumps({"task_id": "T-UNIT-1", "operation": "rtc", "scope": "MAT 1:1"}) + "\n", encoding="utf-8"
+    )
+    (manifest.parent / "output").mkdir()
+    (manifest.parent / "output" / "partial.json").write_text("{}", encoding="utf-8")
+    center = _center(root)
+    monkeypatch.setattr(center, "_task_state", lambda _path: ("TASK_CREATED", json.loads(manifest.read_text())))
+    monkeypatch.setattr(center, "_launch_task", lambda *_args, **_kwargs: True)
+
+    _run, submitted = center._task_action(job, run, manifest)
+
+    assert submitted is False
+    event = center._last_execution_event
+    assert event["reason_code"] == "LLM_TASK_OUTPUT_INCOMPLETE"
+    assert event["disposition"] == "TASK_OUTPUT_REJECTED"
+    assert any((manifest.parent / "attempts").iterdir())
+    assert not (manifest.parent / "output" / "partial.json").exists()

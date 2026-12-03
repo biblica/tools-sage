@@ -3850,12 +3850,13 @@ class SageControlCenter:
                     return self._submit_task(project, run, manifest_path), True
                 except SageError as exc:
                     return self._handle_task_submission_failure(project, run, manifest_path, manifest, exc)
-            self.io.write(
-                "Provider execution completed without every required output; "
-                "the task remains open."
+            # RS-7: an incomplete output set is rejected output, recorded like any other, so the
+            # shared policy archives it, retries the same task, then reports it NOT_ASSESSED.
+            missing = ValidationError(
+                "Provider execution completed without every required output",
+                code="LLM_TASK_OUTPUT_INCOMPLETE",
             )
-            self.io.pause()
-            return run, False
+            return self._handle_task_submission_failure(project, run, manifest_path, manifest, missing)
         if state == "OUTPUT_READY":
             try:
                 return self._submit_task(project, run, manifest_path), True
@@ -4167,6 +4168,22 @@ class SageControlCenter:
             if not keep_going or run.status in RUN_CLOSED_STATUSES:
                 return run
             if self._bic_progress_signature(run) == before:
+                # RS-7: never a silent stop. The Run stays resumable; the event names the state.
+                self._record_execution_issue(
+                    project,
+                    run,
+                    ValidationError(
+                        "The BIC chain made no progress in this step; the Run is paused for review",
+                        code="BIC_CHAIN_NO_PROGRESS",
+                        details={
+                            "tasks": [
+                                {"task": str(path), "state": self._task_state(self._manifest_path(path))[0]}
+                                for path in run.task_manifests
+                            ],
+                        },
+                    ),
+                    boundary_hint="STAGE",
+                )
                 return run
 
     def _confirm_target_replacement(self, project: Job, run: Run, rewrite_path: Path) -> bool:
