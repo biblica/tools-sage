@@ -30,6 +30,8 @@ from .act_evidence import _copy_ol_authority_profile
 from .act_evidence import _records_intersecting_reference_values
 from .act_evidence import _write_grammar_contract
 from .act_evidence import _write_report_language_contract
+from .act_render import process_brief_lines
+from .act_render import process_brief_section
 from .atomic import atomic_write_json
 from .candidates import candidate_inventory
 from .effective_scope import without_excluded_chapters
@@ -591,41 +593,31 @@ def _create_stc_task(
         manifest = {**identity, "task_id": task_id, "task_root": _relative(config.root, task_root), "submit_commands": submit_commands, "task_fingerprint": fingerprint, "created_utc": utc_now()}
         manifest_path = task_root / "task-manifest.json"
         act_path = task_root / "ACT.md"
+        # Only the Process brief reaches the model (llm_tasks._act_control_capsule); the rest of ACT.md is
+        # the controller and audit record. act_render owns the brief for every workflow.
         act_text = "\n".join([
             f"# SAGE ACT Task: {task_id}", "", "SAGE EXECUTION MODE: GOVERNED TASK V1", "",
-            "Execute only this bounded Source Text Correspondence (STC) review.",
             f"- WIP: `{output.project_id}`", f"- Primary OL authority: `{ol_project.project_id}` (`{family}`, PRIMARY)",
             f"- Scope: `{scope.label()}`", f"- Work unit: `{work_unit_id or task_id}`", "",
-            "## Evidence", "",
-            "Use only the supplied WIP + OL slice as evidence.",
-            "Do not use ANY information outside that slice to form or support a finding.",
-            "If a finding cannot be established from the supplied WIP + OL slice, do not report it.",
-            "The complete routed linguistic profiles govern language, dialect, and historical register but are not Scripture evidence.",
-            "Do not infer canonical language identity from the text; obey the bound profiles.", "",
-            "## Task", "",
-            "Compare OL element/phrase/construction with the WIP rendering. Do not assume one-to-one lexical alignment.",
-            "Report only governed OMISSION, ADDITION, VARIATION, or CONSISTENCY findings established by the bounded evidence.",
-            "Review every assigned primary coordinate even if there are zero findings.",
-            "Cite `target_reference` in WIP verse numbering; `wip_to_original_language_verses` lists the WIP verses whose OL verses carry other numbers.",
-            "Quote `wip_evidence` and `ol_evidence` verbatim from the supplied slice; SAGE checks every quotation against it.",
-            "SAGE already reports text present on only one side as OMISSION or ADDITION; do not restate those coordinates.",
-            "Names: a `NAME` candidate is a verse whose original-language text has a name but whose WIP text lacks the WIP's usual rendering of it. Report a CONSISTENCY finding when the name is spelled differently, replaced by another name, or left out so the meaning changes; a pronoun or restructured sentence that keeps the meaning is not a finding.",
-            "Check each `verse_length_outliers` verse closely for a material omission or addition; its length alone is not a finding.",
-            "Numbers: `numeric_candidates` compares WIP digits with the number index (see its caveat). Report no number finding for a `MATCH` verse; the NCA tool checks numbers in full.",
-            "Original-language words: in each finding's `ol_words`, list the original-language words the finding depends on, with their lemma and parse; SAGE checks each against MACULA and marks a finding whose analysis MACULA contradicts as unverified.", "",
-            *(
-                [
-                    "## Structural issues", "",
-                    "Do not invent wording for source coordinates reported as absent; continue the run using only supplied evidence.",
-                    *[f"- `{row['reference']}` — {row['message']}" for row in source_issue_rows], "",
-                ]
-                if source_issue_rows
-                else []
+            *process_brief_section(
+                narrative_tag=narrative_language["tag"],
+                steps=process_brief_lines(
+                    workflow=workflow,
+                    operation="stc",
+                    rtc_stage=None,
+                    rtc_policy=None,
+                    ol_referral_contract=None,
+                    output_project_id=output.project_id,
+                    source_project_id=ol_project.project_id,
+                    ol_family=family,
+                ),
+                structural_issues=source_issue_rows,
+                context_references=all_context,
             ),
+            "",
             "## Allowed model reads", "",
             *[f"- `{item['path']}` — `{item['evidence_class']}`" for item in allowed_reads], "",
             "## Allowed writes", "", "- `output/findings.json`", "",
-            f"Canonical generated narrative language: `{narrative_language['tag']}`.",
         ])
         return seal_task(
             config, workflow=workflow, operation="stc", job_id=job_id, run_id=run_id, task_root=task_root,

@@ -28,6 +28,7 @@ from sage.registry import EcosystemConfig
 from sage.token_calibration import observe_response
 from sage.routing_override import resolve_routing_mode
 
+from ..act_render import nca_phase_instruction
 from .batching import ExtractionBatch, _batch, split_batch
 from .telemetry import CallMeasurement
 from .extraction import (
@@ -52,16 +53,6 @@ SKILL_CONTRACT_FILES = (
 )
 _TASK_VERSIONS = {
     "EXTRACTION": "nca-extraction-3.0",
-}
-_PHASE_INSTRUCTIONS = {
-    "EXTRACTION": (
-        "Interpret only the supplied independent target streams. Follow the counting "
-        "convention in the skill contract exactly. Identify every counted number, preserving "
-        "multiplicity, in reading order; for each return its exact text as written in the "
-        "work unit, its value as a reduced canonical rational string, its convention kind, "
-        "what it counts in the target language, and an English gloss of that, plus honest "
-        "completeness."
-    ),
 }
 
 
@@ -323,7 +314,7 @@ class NcaModelTasks:
         # form a stable prompt prefix providers can cache across batches.
         return json.dumps({
             "task_version": version, "skill_id": SKILL_ID, "phase": phase,
-            "instructions": _PHASE_INSTRUCTIONS[phase],
+            "instructions": nca_phase_instruction(phase),
             "skill_contract": skill_contract, "input": json.loads(_canonical_json(payload)),
         }, ensure_ascii=False, separators=(",", ":"))
 

@@ -31,6 +31,74 @@ lines record the suites re-run on 2026-10-13 against `6bce03f`.
   documentation-test failures named in `IMP-20261202-002`.
 - **Not done:** nothing.
 
+### IMP-20261202-004 — The NCA model instruction is rendered by `act_render.py` (review finding NCA-3)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** none (PO decision 2026-12-02: move only NCA's one-paragraph instruction; the two extraction
+  contracts stay pinned files sent verbatim)
+- **Implemented:**
+  - `act_render.py`: `nca_phase_instruction(phase)` holds the EXTRACTION instruction, wording unchanged.
+  - `numbers/model_tasks.py`: `_prompt` takes the instruction from `act_render`; `_PHASE_INSTRUCTIONS`
+    removed. The model receives the same bytes, so the task version `nca-extraction-3.0`, prompt caching
+    and qualification are unaffected. No qualification or phase contract hashes either source file.
+- **Verification:** `tests/test_act_render.py` pins the instruction's SHA-256 from before the move;
+  `tests/numbers/test_model_tasks.py` checks the real prompt carries it; `tests/numbers` and
+  `tests/test_act_render.py` pass (774 passed, 2 skipped). Full suite 2026-12-02
+  (`PYTHONDONTWRITEBYTECODE=1`): 2541 passed, 2 skipped, 6 failed. Four came from a British spelling
+  in the new test's docstring, which the source audit rejects; fixed, and the four re-run pass. The
+  other two are the unrelated failures named in IMP-20261202-002.
+- **Not done:** not committed.
+
+### IMP-20261202-003 — RTC, BIC and parked-helper briefs rendered by `act_render.py`; rules the model never saw now reach it (review findings GP-4, RTC-3, STC-4)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** none (PO direction 2026-12-02: "retool all module to use act_render.py")
+- **Implemented:**
+  - `act_tasks.py` renders the Process brief through `act_render.process_brief_section`. Before, the
+    `## Structural issues` section and the `- Focus:` and `- Check type:` lines sat above
+    `## Process brief`, so `_act_control_capsule` dropped them and the model never saw them.
+  - Structural issues are now a `### Structural issues` subsection inside the brief.
+  - The parked Targeted Check and OL Review briefs open with `Focus question: …` (and `Check type: …`);
+    before, the model was told to answer a question it never received.
+  - New `context_references` in `process_brief_section`: the brief names the context-only coordinates
+    for RTC and STC. STC packets mix boundary context verses into plain SFM unlabelled, and
+    `findings.py` rejects a finding on a context-only coordinate.
+  - Left outside the brief on purpose: BIC's TARGET versification advisory (Operator note on INSPECT
+    tasks; writable stages refuse to start until aligned) and the `## Required output identity` lines,
+    which the output schema and response validation enforce. The "Selected project grammar profile" line
+    no longer lands under the advisory or structural-issues heading.
+  - No `SKILL.md` changed.
+- **Verification:** capsule checks on real tasks: RTC structural issue
+  (`tests/test_storage_rtc_boundaries.py`), both parked helpers (`tests/test_cardinality.py`), STC
+  context verse (`tests/test_stc_task.py`); unit tests in `tests/test_act_render.py`. Full suite
+  2026-12-02 (`PYTHONDONTWRITEBYTECODE=1`): 2544 passed, 2 skipped, 2 failed (the unrelated failures named
+  in IMP-20261202-002).
+- **Not done:** not committed. Previously sealed tasks keep their ACT.
+
+### IMP-20261202-002 — The STC model brief is rendered by `act_render.py` (review finding STC-3)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** none (PO direction 2026-12-02: "retool all module to use act_render.py; start with STC")
+- **Implemented:**
+  - `act_render.py`: new `process_brief_section()` renders the whole `## Process brief` section (the only
+    ACT part a governed model receives), with structural issues as a `### Structural issues` subsection so
+    they stay inside the capsule. `process_brief_lines()` gains an STC branch holding the former STC
+    Evidence and Task rules, unchanged in wording and numbered 1–15, opened by a line naming the WIP and
+    the original-language authority.
+  - `stc_tasks.py`: the STC ACT is now the identity header, the rendered Process brief, and the
+    allowed reads and writes as audit record. Before this change STC ACTs had no Process brief, so the
+    whole ACT, file lists included, was sent to the model. Tasks sealed before this change keep their ACT.
+  - No `SKILL.md` changed, so qualification evidence stays bound.
+- **Verification:** new `tests/test_act_render.py`; `tests/test_stc_task.py` asserts on the capsule the
+  model receives; 52 STC-related tests pass; one real STC task's ACT and capsule were printed and checked.
+  Full suite 2026-12-02 (`PYTHONDONTWRITEBYTECODE=1`): 2542 passed, 2 skipped, 2 failed, both unrelated
+  (`PCC-CHEAT-SHEET.md` not in the documentation-root allowlist since 638e332; a git-ignored local file
+  under `private/bic-experiment/` lacks docstrings).
+- **Not done:** not committed. RTC, BIC and the parked helpers follow (review finding GP-4).
+
 ### IMP-20261202-001 — Codex governed calls switch off web search and unused features (review finding PRV-1)
 
 - **Version:** `0.02b1`

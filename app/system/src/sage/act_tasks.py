@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .act_render import process_brief_lines
+from .act_render import process_brief_lines, process_brief_section
 from .atomic import atomic_write_bytes, atomic_write_json, atomic_write_text
 from .bounded_target import preflight_bounded_target_commit
 from .config import load_json, load_yaml
@@ -2442,14 +2442,12 @@ def create_act_task(
             act_lines.append(f"- Focus: {focus}")
         if normalized_check_type:
             act_lines.append(f"- Check type: `{normalized_check_type}`")
-        if source_issue_rows:
-            act_lines.extend([
-                "",
-                "## Structural issues",
-                "",
-                "Do not invent wording for source coordinates reported as absent; continue the run using only supplied evidence.",
-                *[f"- `{row['reference']}` — {row['message']}" for row in source_issue_rows],
-            ])
+        if target_profile:
+            act_lines.append(
+                f"- Selected project grammar profile: `{target_profile.language}/{target_profile.profile_id}` "
+                f"(`{target_profile.status}`)"
+            )
+        # Operator note only (INSPECT tasks): writable BIC stages refuse to start until versification is aligned.
         if workflow == "bic" and bic_alignment is not None and bic_alignment["advisory"]:
             act_lines.extend(
                 [
@@ -2459,28 +2457,24 @@ def create_act_task(
                     str(bic_alignment["advisory"]["message"]),
                 ]
             )
-        if target_profile:
-            act_lines.append(
-                f"- Selected project grammar profile: `{target_profile.language}/{target_profile.profile_id}` "
-                f"(`{target_profile.status}`)"
-            )
-        act_lines.extend([
-            "",
-            "## Process brief",
-            "",
-            f"Canonical report narrative MUST use the Job-owned language tag `{narrative_language['tag']}`.",
-            "Preserve explicitly supplied source quotations verbatim; keep canonical JSON keys, identifiers, and governed enum values unchanged.",
-            "",
-        ])
+        # Everything the model must apply goes in the Process brief: it is the only ACT text it receives.
+        act_lines.append("")
         act_lines.extend(
-            process_brief_lines(
-                workflow=workflow,
-                operation=operation,
-                rtc_stage=rtc_stage,
-                rtc_policy=rtc_policy,
-                ol_referral_contract=ol_referral_contract,
-                output_project_id=output.project_id,
-                source_project_id=source.project_id,
+            process_brief_section(
+                narrative_tag=narrative_language["tag"],
+                steps=process_brief_lines(
+                    workflow=workflow,
+                    operation=operation,
+                    rtc_stage=rtc_stage,
+                    rtc_policy=rtc_policy,
+                    ol_referral_contract=ol_referral_contract,
+                    output_project_id=output.project_id,
+                    source_project_id=source.project_id,
+                    focus=focus,
+                    check_type=normalized_check_type,
+                ),
+                structural_issues=source_issue_rows,
+                context_references=context_references,
             )
         )
         act_lines.extend([

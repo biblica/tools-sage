@@ -169,6 +169,9 @@ def test_extract_batch_has_one_target_only_capsule_and_exact_parent_receipt(pack
     assert prompt['task_version'] == result.receipt.task_version == 'nca-extraction-3.0'
     assert 'routed_sfm' not in prompt['input']
     assert list(prompt)[-1] == 'input', 'variable input must come last for a cacheable prefix'
+    # The instruction is rendered by act_render.py (PO decision 2026-12-02); the contracts stay pinned files.
+    from sage.act_render import nca_phase_instruction
+    assert prompt['instructions'] == nca_phase_instruction('EXTRACTION')
     assert 'COUNTING-CONVENTION' not in prompt['skill_contract'] and 'counting convention' in prompt['skill_contract']
     assert prompt['input']['parsing_conventions'] == {}
     assert all(word not in prompt['skill_contract'].lower() for word in ('niv', 'registry', 'correspondence', 'footnote'))

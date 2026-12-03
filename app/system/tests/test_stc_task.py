@@ -18,6 +18,7 @@ from sage.act_tasks import create_act_task, submit_act_task
 from sage.errors import ValidationError
 from sage.external_access import READ_ONLY_SCRIPTURE
 from sage.jobs import JobStore
+from sage.llm_tasks import _act_control_capsule
 from sage.plan_continuation import continue_analysis_plan
 from sage.project_inventory import (
     register_project,
@@ -205,6 +206,20 @@ def test_stc_task_routes_only_wip_ol_sfm_and_complete_profiles(package_root, mak
     assert "Authorized REFERENCE" not in act
     assert "Reference Project" not in act
     assert "- REFERENCE:" not in act
+    # The model receives only the act_render Process brief, and it must carry every STC rule.
+    capsule = _act_control_capsule(act)
+    assert "## Process brief" in act
+    assert capsule.startswith("Canonical report narrative MUST use the Job-owned language tag")
+    assert "review of `usWIP` against the primary original-language authority `GRK` (`GRK`)" in capsule
+    for rule in (
+        "1. Use only the supplied WIP + OL slice as evidence.",
+        "7. Report only governed OMISSION, ADDITION, VARIATION, or CONSISTENCY findings",
+        "12. Names: a `NAME` candidate",
+        "15. Original-language words:",
+    ):
+        assert rule in capsule
+    assert "Allowed model reads" not in capsule
+    assert "Reference Project" not in capsule
 
 
 @pytest.mark.parametrize(
@@ -376,8 +391,14 @@ def test_stc_task_reports_empty_primary_ol_coordinate_without_aborting(
     assert issue["source_project_id"] == "GRK"
     assert issue["wip_project_id"] == "usWIP"
     assert issue["reference"] == "MAT 1:2"
+    # The structural issue reaches the model inside the Process brief, not in a section it never sees.
+    capsule = _act_control_capsule(Path(task["act_path"]).read_text(encoding="utf-8"))
+    assert "### Structural issues" in capsule
+    assert "- `MAT 1:2` — " in capsule
     # The single-unit path routes its boundary context verse; the absent primary verse stays absent.
     assert manifest["context_references"]["before"] == ["MAT 1:1"]
+    # The brief tells the model which supplied verse is context only (review finding GP-4).
+    assert "report no finding or OL request on them): `MAT 1:1`." in capsule
     assert Path(manifest_path.parent / "packet/original-language.sfm").read_text(
         encoding="utf-8"
     ) == "\\id MAT\n\\c 1\n\\v 1 Verse 1.\n"

@@ -1098,6 +1098,13 @@ def test_rtc_task_reports_empty_reference_coordinate_without_aborting(
     assert issue["classification"] == "STRUCTURE_PROBLEM"
     assert issue["structure_status"] == "VERSIFICATION_MISMATCH"
     assert issue["text_relation"] == "ADDITION"
+    # The structural issue and its rule are inside the capsule, the only ACT text the model gets (GP-4).
+    from sage.llm_tasks import _act_control_capsule
+
+    capsule = _act_control_capsule((manifest_path.parent / "ACT.md").read_text(encoding="utf-8"))
+    assert "### Structural issues" in capsule
+    assert "Do not invent wording for source coordinates reported as absent" in capsule
+    assert "- `MAT 1:2` — " in capsule
     assert issue["workflow"] == "RTC"
     assert issue["source_project_id"] == "usNIVv2"
     assert issue["wip_project_id"] == "usWIP"

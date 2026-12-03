@@ -12,6 +12,7 @@ import pytest
 import yaml
 
 from sage.act_tasks import create_act_task
+from sage.llm_tasks import _act_control_capsule
 from sage.errors import ValidationError
 from sage.profiles import load_workflow_profile
 from sage.registry import load_ecosystem
@@ -127,6 +128,10 @@ def test_ol_free_saw_operation_does_not_require_ol_binding(package_root: Path, m
         check_type="PARTICIPANT_REFERENCE",
     )
     assert task["operation"] == "focused"
+    # The capsule is the only ACT text the model receives, so the question must be inside it (RTC-3).
+    capsule = _act_control_capsule((Path(task["manifest_path"]).parent / "ACT.md").read_text(encoding="utf-8"))
+    assert "Focus question: Check the participant reference." in capsule
+    assert "Check type: `PARTICIPANT_REFERENCE`." in capsule
 
 
 def test_ol_operation_requires_applicable_configured_binding(package_root: Path, make_workspace) -> None:
@@ -185,6 +190,8 @@ def test_ot_ol_operation_routes_only_job_bound_hebrew(package_root: Path, make_w
     assert manifest["packets"]["original_language"]["evidence_id"] == "ORIGINAL_LANGUAGE_HEBREW"
     assert "ORIGINAL_LANGUAGE_HEBREW" in manifest["allowed_evidence_ids"]
     assert "ORIGINAL_LANGUAGE_GREEK" not in manifest["allowed_evidence_ids"]
+    capsule = _act_control_capsule((Path(task["manifest_path"]).parent / "ACT.md").read_text(encoding="utf-8"))
+    assert "Focus question: Adjudicate the bounded source relationship." in capsule
 
 
 def test_current_operator_surfaces_use_binding_not_schema_jargon(package_root: Path) -> None:
