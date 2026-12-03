@@ -734,3 +734,17 @@ def test_scope_with_nothing_to_extract_publishes_instead_of_failing(make_workspa
     submit_act_task(config, path)
     final = finalize_nca_run(config, job_id=job.job_id, run_id=run.run_id)
     assert Path(final['report_path']).is_file()
+
+
+def test_checkpoint_failure_carries_a_stable_code():
+    """RS-5: a checkpoint failure reaches the Run boundary with its own code, not a controller failure."""
+    from sage.errors import SageError, ValidationError
+    from sage.execution_events import classify_exception
+    from sage.exception_reports import unit_failure_action
+    from sage.numbers.hybrid import CheckpointFailure
+
+    failure = CheckpointFailure('NCA checkpoint replay failed')
+    assert isinstance(failure, SageError) and not isinstance(failure, ValidationError)
+    assert failure.code == 'NCA_PHASE_CHECKPOINT_INVALID'
+    assert unit_failure_action(failure.code, classify_exception(failure)[0], 1) == 'STOP'
+    assert CheckpointFailure('route', code='NCA_MODEL_ROUTE_CHANGED').code == 'NCA_MODEL_ROUTE_CHANGED'

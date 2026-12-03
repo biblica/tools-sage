@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 import json
 
-from sage.errors import ValidationError
+from sage.errors import SageError, ValidationError
 from .extraction import BatchValidation
 from .model_tasks import ModelPhaseReceipt, ModelPhaseResult
 from .policy import _plain
@@ -17,8 +17,14 @@ def canonical(value: object) -> bytes:
     return json.dumps(_plain(value), ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode('utf-8')
 
 
-class CheckpointFailure(RuntimeError):
-    """Keep persistence/control failure outside legacy semantic-insufficiency handlers."""
+class CheckpointFailure(SageError):
+    """Keep persistence/control failure outside legacy semantic-insufficiency handlers.
+
+    A ``SageError`` (not a ``ValidationError``) so the Run boundary sees its own code instead of
+    a generic controller failure (RS-5); a wrapped route failure keeps the route code.
+    """
+
+    default_code = 'NCA_PHASE_CHECKPOINT_INVALID'
 
 
 class PhaseSession:
@@ -86,7 +92,7 @@ class PhaseSession:
             except ValidationError as persistence:
                 raise CheckpointFailure('NCA failure evidence was not durably recorded') from persistence
             if exc.code in {'NCA_MODEL_ROUTE_CHANGED', 'LLM_RESPONSE_ROUTE_MISMATCH', 'PROVIDER_ROUTE_UNAVAILABLE'}:
-                raise CheckpointFailure('NCA sealed provider route failed') from exc
+                raise CheckpointFailure('NCA sealed provider route failed', code=str(exc.code)) from exc
             raise
         attempt = next(x for x in self.tasks.attempts if x.measurement.request_id == result.request_id)
         artifact = {'receipt': result.receipt.to_dict(), 'raw_response': result.raw_response,
