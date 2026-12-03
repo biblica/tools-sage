@@ -59,7 +59,7 @@ def _quick_executor(version: str, auth: dict, auth_returncode: int = 0) -> Claud
     return executor
 
 
-def _execute(monkeypatch, stdout: str, returncode: int = 0, *, model: str = "claude-opus-5-5"):
+def _execute(monkeypatch, stdout: str, returncode: int = 0, *, model: str = "claude-opus-5-5", schema: dict = SCHEMA):
     """Run execute_prevalidated against a scripted governed subprocess and return (response, call)."""
     call: dict = {}
 
@@ -70,7 +70,7 @@ def _execute(monkeypatch, stdout: str, returncode: int = 0, *, model: str = "cla
 
     monkeypatch.setattr("sage.executors.claude_cli.run_governed", fake_run_governed)
     executor = ClaudeCLIExecutor(command="claude")
-    request = ProviderRequest(prompt=PROMPT, schema=SCHEMA, model=model, reasoning_effort="medium")
+    request = ProviderRequest(prompt=PROMPT, schema=schema, model=model, reasoning_effort="medium")
     return executor.execute_prevalidated(request, _ready_status()), call
 
 
@@ -251,3 +251,21 @@ def test_windows_desktop_app_aliases_are_not_the_cli(monkeypatch):
     assert ClaudeCLIExecutor._cli_candidate(r"C:\Users\op\AppData\Local\Microsoft\WindowsApps\claude.exe") is None
     assert ClaudeCLIExecutor._cli_candidate(r"C:\Users\op\AppData\Local\AnthropicClaude\claude.exe") is None
     assert ClaudeCLIExecutor._cli_candidate(r"C:\Users\op\.local\bin\claude.exe") == r"C:\Users\op\.local\bin\claude.exe"
+
+
+def test_open_object_schema_is_not_enforced_and_the_answer_comes_from_result(monkeypatch):
+    """SQS sends {"type": "object"}; enforcing it made Claude pass nested values as JSON strings (SQS-5)."""
+    answer = '```json\n{"finding": {"material": true, "relation": "negation_scope"}}\n```'
+    response, call = _execute(monkeypatch, _result(result=answer, structured_output=None), schema={"type": "object"})
+    assert "--json-schema" not in call["argv"]
+    assert call["argv"][call["argv"].index("--system-prompt") + 1].endswith("no Markdown fence.")
+    assert json.loads(response.content) == {"finding": {"material": True, "relation": "negation_scope"}}
+    assert response.metadata["output_schema"] == "OPEN_OBJECT_NOT_ENFORCED"
+
+
+def test_closed_schema_is_still_enforced(monkeypatch):
+    """Every governed SAGE task sends a closed schema and keeps --json-schema."""
+    response, call = _execute(monkeypatch, _result())
+    assert "--json-schema" in call["argv"]
+    assert response.metadata["output_schema"] == "ENFORCED"
+

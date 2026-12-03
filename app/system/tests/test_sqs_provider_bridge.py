@@ -23,6 +23,7 @@ def _fake_ready_status() -> ProviderStatus:
     return ProviderStatus(
         provider="codex", available=True, ready=True, auth_mode="CHATGPT",
         model_capabilities=(capability,), selected_model="gpt-5.6-sol",
+        governed_disabled_features=("shell_tool",),
     )
 
 

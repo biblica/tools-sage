@@ -9,6 +9,52 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-001 — SQS cases run on both provider channels: open schemas are not enforced (review findings SQS-1, SQS-5)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202` (also `MS-SQS`)
+- **TODO:** none (PO direction 2026-12-03: "fix sqs-1&2")
+- **Implemented:**
+  - `executors/base.py` `is_open_object_schema`: a schema that asks only for some JSON object.
+  - Codex: such a request runs without `--output-schema`. OpenAI's strict structured output rejected it
+    with HTTP 400, so every SQS case over Codex failed (SQS-1).
+  - Claude: such a request runs without `--json-schema`, with a system prompt asking for one JSON object,
+    and returns `result` with any Markdown fence removed. Enforced, the open schema made Claude return every
+    value as a JSON string, so every SQS case failed scoring (SQS-5).
+  - Every governed SAGE task sends a closed schema and keeps enforcement; call metadata records
+    `output_schema` (`ENFORCED` or `OPEN_OBJECT_NOT_ENFORCED`).
+- **Verification:** new tests in `tests/test_codex_governed_hardening.py` and
+  `tests/test_claude_cli_executor.py`; 88 executor and bridge tests pass; live checks in
+  `IMP-20261203-002`. Full suite 2026-12-03 (`PYTHONDONTWRITEBYTECODE=1`): 2549 passed, 2 skipped,
+  3 failed. One was `tests/test_sqs_submission_flow.py`, whose fake provider read the answer from the
+  revision-1 prompt; it now answers from the hidden expectations and passes. The other two are the
+  documentation-test failures named in `IMP-20261202-002`.
+- **Not done:** nothing.
+
+### IMP-20261202-001 — Codex governed calls switch off web search and unused features (review finding PRV-1)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** none (review finding PRV-1; PO direction 2026-12-02 "do the STC brief and Codex hardening first")
+- **Implemented:**
+  - `executors/codex_cli.py`: every governed call passes `--config web_search="disabled"` and
+    `--disable <feature>` for each of `shell_tool`, `unified_exec`, `apps`, `plugins`,
+    `image_generation`, `multi_agent`, `goals`, `hooks`, `view_image`, `browser_use`, `computer_use`
+    that the installed CLI lists. `--sandbox read-only` blocks writes, not tools; hosted web search runs
+    outside the sandbox.
+  - Readiness probes `codex features list` (an unknown feature name makes Codex exit 1). If Codex cannot
+    list features, or lists none of SAGE's switches, the provider is not ready and the diagnostic says to
+    update the Codex CLI. The status names any switch the CLI does not list.
+  - `executors/base.py`: `ProviderStatus.governed_disabled_features`; a governed call refuses a status
+    without switches. Call metadata records `cli_version`, `web_search: disabled`, and the switches.
+  - `WINDOWS-CODEX-EXECUTION-AUDIT.md` documents the flags and the probe.
+- **Verification:** new `tests/test_codex_governed_hardening.py` (6 tests); 166 Codex-related tests pass.
+  Live on Codex 0.172.0: the tool list shrank and prompt tokens fell from 17,958 to 10,981 with all
+  switches; end to end through the changed executor on 0.173.0 the provider was ready, all 11 switches
+  were passed, and the answer was correct. Full suite as in IMP-20261202-002.
+- **Not done:** not committed. Tools no flag removes remain (review finding PRV-2): `functions.exec`,
+  `collaboration.*`, `apply_patch`, MCP resource readers, bundled system Skills.
+
 ### IMP-20261026-001 — NCA reports numeric mismatches and units; it no longer explains or harmonizes them
 
 - **Version:** `0.02a3` (development branch)

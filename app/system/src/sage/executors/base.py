@@ -65,10 +65,28 @@ class ProviderStatus:
     account_plan_type: str | None = None
     diagnostic: str = ""
     capabilities: tuple[str, ...] = ()
+    # Provider CLI features verified at readiness that SAGE switches off for every governed call.
+    governed_disabled_features: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         """Render a provider status snapshot for CLI/menu reporting."""
         return asdict(self)
+
+
+# Keys that leave an object schema open: nothing in them constrains the answer's content.
+_OPEN_OBJECT_SCHEMA_KEYS = frozenset({"type", "$schema", "title", "description"})
+
+
+def is_open_object_schema(schema: object) -> bool:
+    """Return whether `schema` asks only for some JSON object, with no properties to enforce.
+
+    SQS evaluation sends `{"type": "object"}` because it scores the answer text itself. Neither provider
+    can enforce such a schema: OpenAI strict structured output rejects an object without `properties`
+    (HTTP 400), and Claude's structured output then passes nested values as JSON strings. Executors run
+    an open-schema request without a provider-enforced schema instead (review findings SQS-1, SQS-5).
+    Every governed SAGE task sends a closed schema and is unaffected.
+    """
+    return isinstance(schema, dict) and schema.get("type") == "object" and set(schema) <= _OPEN_OBJECT_SCHEMA_KEYS
 
 
 @dataclass(frozen=True)

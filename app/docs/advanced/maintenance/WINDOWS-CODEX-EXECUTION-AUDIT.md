@@ -42,7 +42,11 @@ Beta executes governed tasks with:
 - `--output-last-message <file>` — deterministic response handoff;
 - explicit `--model` when selected;
 - explicit `--config model_reasoning_effort=...` when selected;
+- `--config web_search="disabled"` — hosted web search runs on OpenAI's side, outside the read-only sandbox, so it is switched off explicitly;
+- `--disable <feature>` for each of `shell_tool`, `unified_exec`, `apps`, `plugins`, `image_generation`, `multi_agent`, `goals`, `hooks`, `view_image`, `browser_use` and `computer_use` that the installed CLI lists in `codex features list` — the sandbox stops writes, not tools;
 - `-` — sealed prompt read from stdin.
+
+Codex exits with "Unknown feature flag" for a feature name it does not know, so readiness runs `codex features list` and passes only listed names. A Codex CLI that cannot list its features, or lists none of these, is not ready for governed work. Observed with Codex CLI 0.172.0 (2026-12-02): with the earlier flags alone a governed call offered the model shell, web, image, plugin-install and sub-agent tools (about 18K tokens for a trivial task); with these switches the shell, web, image and plugin tools were gone and the overhead fell to about 11K tokens. Codex's own sub-agent, code-execution, `apply_patch` and MCP-resource tools still appear, and no flag removes them; the read-only sandbox remains the guard for those.
 
 Stdout/stderr are file-backed for governed execution instead of inherited pipes. On timeout or cleanup SAGE terminates the Windows process tree via `%SYSTEMROOT%\\System32\\taskkill.exe /PID ... /T /F`, then falls back to direct process termination.
 

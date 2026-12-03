@@ -22,6 +22,7 @@ from .base import (
     ProviderResponse,
     ProviderStatus,
     ReasoningEffortOption,
+    is_open_object_schema,
 )
 from .cli_process import (
     normalize_command,
@@ -51,6 +52,27 @@ _RETRY_AT_PATTERN = re.compile(r"try again at\s+([^.\n]+)", re.IGNORECASE)
 # so a worst-case wait stays small and predictable rather than silently compounding.
 _TOKEN_RATE_LIMIT_AUTO_RETRY_CEILING_SECONDS = 30.0
 _TOKEN_RATE_LIMIT_MAX_AUTO_RETRIES = 1
+# `--sandbox read-only` stops writes, not tools. Observed with Codex CLI 0.172.0 (2026-12-02): with
+# only the flags above, a governed call offered the model shell, web, image, plugin-install and
+# sub-agent tools (~18K tokens for a trivial task). Hosted web search runs on OpenAI's side, outside
+# the sandbox; `web_search="disabled"` removed it. Disabling the features below removed the shell,
+# image and plugin tools as well and cut the overhead to ~11K tokens. Codex exits with "Unknown
+# feature flag" for a name it does not know, so only names the installed CLI lists are passed.
+GOVERNED_WEB_SEARCH_CONFIG = 'web_search="disabled"'
+GOVERNED_DISABLED_FEATURES = (
+    "shell_tool",
+    "unified_exec",
+    "apps",
+    "plugins",
+    "image_generation",
+    "multi_agent",
+    "goals",
+    "hooks",
+    "view_image",
+    "browser_use",
+    "computer_use",
+)
+_FEATURE_NAME_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_]*$")
 
 
 class CodexCLIExecutor:
@@ -822,6 +844,28 @@ class CodexCLIExecutor:
             return next((item for item in models if item.is_default), models[0] if models else None)
         return next((item for item in models if item.model == model or item.id == model), None)
 
+    def governed_feature_disables(self) -> tuple[str, ...]:
+        """Return the SAGE-disabled features this Codex CLI knows, from `codex features list`."""
+        try:
+            listed = self._run(["features", "list"], timeout=15)
+        except (subprocess.SubprocessError, OSError, UnicodeError) as exc:
+            raise ValidationError(
+                f"Codex CLI could not list its features: {exc}", code="CODEX_FEATURES_UNAVAILABLE"
+            ) from exc
+        if listed.returncode != 0:
+            detail = " ".join(((listed.stderr or listed.stdout) or "").split())[-400:]
+            raise ValidationError(
+                f"Codex CLI could not list its features: {detail or 'no diagnostic'}",
+                code="CODEX_FEATURES_UNAVAILABLE",
+            )
+        # Each row is "<name>  <stage>  <true|false>"; the stage may contain spaces.
+        names = {
+            row.split()[0]
+            for row in (listed.stdout or "").splitlines()
+            if row.split() and _FEATURE_NAME_PATTERN.match(row.split()[0])
+        }
+        return tuple(name for name in GOVERNED_DISABLED_FEATURES if name in names)
+
     def status(
         self,
         *,
@@ -858,6 +902,37 @@ class CodexCLIExecutor:
                 capabilities=("structured_output", "chatgpt_login"),
             )
         try:
+            disabled_features = self.governed_feature_disables()
+            if not disabled_features:
+                raise ValidationError(
+                    "Codex CLI lists none of the features SAGE switches off "
+                    f"({', '.join(GOVERNED_DISABLED_FEATURES)}).",
+                    code="CODEX_FEATURES_UNAVAILABLE",
+                )
+        except ValidationError as exc:
+            # Integrity guard: without these switches the model would get shell and other tools.
+            return ProviderStatus(
+                provider=self.provider_id,
+                available=True,
+                ready=False,
+                auth_mode="CHATGPT",
+                version=version_text or quick.version,
+                selected_model=model,
+                selected_reasoning_effort=reasoning_effort,
+                diagnostic=(
+                    f"{exc} SAGE switches off Codex's web, shell and other tools for every governed task "
+                    "and cannot do so with this Codex CLI. Update the Codex CLI from SAGE Setup / system "
+                    "configuration."
+                ),
+                capabilities=("structured_output", "chatgpt_login"),
+            )
+        unlisted = [name for name in GOVERNED_DISABLED_FEATURES if name not in disabled_features]
+        unlisted_note = (
+            f" This Codex CLI does not list {', '.join(unlisted)}, so SAGE cannot switch those off."
+            if unlisted
+            else ""
+        )
+        try:
             auth_mode, plan_type, models = self.query_catalog()
         except ValidationError as exc:
             catalog_required = bool(model or reasoning_effort)
@@ -873,8 +948,9 @@ class CodexCLIExecutor:
                     f"Codex CLI and ChatGPT execution are ready; live model catalog is unavailable: {exc}"
                     if not catalog_required
                     else f"Codex CLI and ChatGPT are connected, but the requested model/reasoning cannot be verified because the live model catalog is unavailable: {exc}"
-                ),
+                ) + unlisted_note,
                 capabilities=("structured_output", "chatgpt_login"),
+                governed_disabled_features=disabled_features,
             )
         selected = self._model_entry(models, model)
         if selected is None:
@@ -900,14 +976,16 @@ class CodexCLIExecutor:
             models=tuple(item.model for item in models),
             model_capabilities=models,
             account_plan_type=plan_type,
-            diagnostic=diagnostic,
+            diagnostic=diagnostic + unlisted_note,
             capabilities=(
                 "structured_output",
                 "chatgpt_login",
                 "sandbox_read_only",
+                "web_search_disabled",
                 "live_model_catalog",
                 "reasoning_catalog",
             ),
+            governed_disabled_features=disabled_features,
         )
 
     def execute(self, request: ProviderRequest) -> ProviderResponse:
@@ -934,14 +1012,25 @@ class CodexCLIExecutor:
                     f"Reasoning effort {request.reasoning_effort!r} is not available within SAGE for {selected.model}",
                     code="CODEX_MODEL_OR_AUTH_NOT_READY",
                 )
+        if not status.governed_disabled_features:
+            raise ValidationError(
+                "Codex readiness snapshot does not carry the verified feature switches SAGE needs to "
+                "switch off Codex's shell and other tools; re-check the provider status.",
+                code="CODEX_MODEL_OR_AUTH_NOT_READY",
+            )
         with tempfile.TemporaryDirectory(prefix="sage-codex-") as tmp:
             root = Path(tmp)
             schema_path = root / "response-schema.json"
             output_path = root / "response.json"
-            schema_path.write_text(json.dumps(request.schema, ensure_ascii=False, indent=2), encoding="utf-8")
+            enforced_schema = None if is_open_object_schema(request.schema) else request.schema
+            if enforced_schema is not None:
+                schema_path.write_text(json.dumps(enforced_schema, ensure_ascii=False, indent=2), encoding="utf-8")
             args: list[str] = []
             if request.reasoning_effort:
                 args.extend(["--config", f'model_reasoning_effort="{request.reasoning_effort}"'])
+            args.extend(["--config", GOVERNED_WEB_SEARCH_CONFIG])
+            for feature in status.governed_disabled_features:
+                args.extend(["--disable", feature])
             args.extend(
                 [
                     "exec",
@@ -953,8 +1042,7 @@ class CodexCLIExecutor:
                     "--sandbox",
                     "read-only",
                     "--skip-git-repo-check",
-                    "--output-schema",
-                    str(schema_path),
+                    *(["--output-schema", str(schema_path)] if enforced_schema is not None else []),
                     "--output-last-message",
                     str(output_path),
                 ]
@@ -1014,5 +1102,9 @@ class CodexCLIExecutor:
                     "returncode": completed.returncode,
                     "auth_mode": status.auth_mode,
                     "account_plan_type": status.account_plan_type,
+                    "cli_version": status.version,
+                    "web_search": "disabled",
+                    "disabled_features": list(status.governed_disabled_features),
+                    "output_schema": "ENFORCED" if enforced_schema is not None else "OPEN_OBJECT_NOT_ENFORCED",
                 },
             )

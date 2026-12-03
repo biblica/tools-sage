@@ -18,6 +18,7 @@ from .base import (
     ProviderResponse,
     ProviderStatus,
     ReasoningEffortOption,
+    is_open_object_schema,
 )
 from .cli_process import TEXT_ENCODING, normalize_command, run_governed, windows_command_argv
 
@@ -41,6 +42,12 @@ GOVERNED_SYSTEM_PROMPT = (
     "You are executing one sealed SAGE task. Follow the task in the user message exactly and "
     "return the answer only through the required structured output."
 )
+# For a request whose schema is an open JSON object (SQS evaluation), no schema is enforced.
+OPEN_SCHEMA_SYSTEM_PROMPT = (
+    "You are executing one sealed SAGE task. Follow the task in the user message exactly and "
+    "return the answer as one JSON object only, with no other text and no Markdown fence."
+)
+_JSON_FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.IGNORECASE | re.DOTALL)
 
 
 def _parse_version(text: str) -> tuple[int, int, int] | None:
@@ -454,13 +461,18 @@ class ClaudeCLIExecutor:
 
     @staticmethod
     def governed_args(schema: dict[str, Any], model: str, reasoning_effort: str | None) -> list[str]:
-        """Return the sealed `claude -p` arguments: no tools, no settings, MCP, or session state."""
+        """Return the sealed `claude -p` arguments: no tools, no settings, MCP, or session state.
+
+        An open-object schema is not passed (see `is_open_object_schema`); the answer then comes back as
+        plain text in `result`.
+        """
+        open_schema = is_open_object_schema(schema)
         args = [
             "-p",
             "--output-format", "json",
-            "--json-schema", json.dumps(schema, ensure_ascii=False, separators=(",", ":")),
+            *([] if open_schema else ["--json-schema", json.dumps(schema, ensure_ascii=False, separators=(",", ":"))]),
             "--model", model,
-            "--system-prompt", GOVERNED_SYSTEM_PROMPT,
+            "--system-prompt", OPEN_SCHEMA_SYSTEM_PROMPT if open_schema else GOVERNED_SYSTEM_PROMPT,
             "--tools", "",
             "--restricted",
             "--setting-sources", "",
@@ -581,8 +593,13 @@ class ClaudeCLIExecutor:
                 f"Claude answered with {answering or 'no reported model'}, not the routed {selected.model}",
                 code="LLM_RESPONSE_ROUTE_MISMATCH",
             )
-        output = document.get("structured_output")
-        if not isinstance(output, dict):
+        open_schema = is_open_object_schema(request.schema)
+        if open_schema:
+            text = str(document.get("result") or "").strip()
+            fenced = _JSON_FENCE.fullmatch(text)
+            output_text = fenced.group(1).strip() if fenced else text
+        output = None if open_schema else document.get("structured_output")
+        if not open_schema and not isinstance(output, dict):
             raise ValidationError(
                 "Claude execution ended without structured output "
                 f"(terminal_reason={document.get('terminal_reason')}, stop_reason={document.get('stop_reason')})",
@@ -592,7 +609,7 @@ class ClaudeCLIExecutor:
         return ProviderResponse(
             provider=self.provider_id,
             model=selected.model,
-            content=json.dumps(output, ensure_ascii=False),
+            content=output_text if open_schema else json.dumps(output, ensure_ascii=False),
             reasoning_effort=request.reasoning_effort,
             metadata={
                 "returncode": completed.returncode,
@@ -601,6 +618,7 @@ class ClaudeCLIExecutor:
                 "cli_version": status.version,
                 "num_turns": document.get("num_turns"),
                 "duration_ms": document.get("duration_ms"),
+                "output_schema": "OPEN_OBJECT_NOT_ENFORCED" if open_schema else "ENFORCED",
                 "usage": {
                     key: usage.get(key)
                     for key in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")

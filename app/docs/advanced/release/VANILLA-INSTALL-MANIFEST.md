@@ -1242,6 +1242,7 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/tests/test_cli_dev3.py`
 - `system/tests/test_clone_and_install.py`
 - `system/tests/test_codex_app_server_session.py`
+- `system/tests/test_codex_governed_hardening.py`
 - `system/tests/test_codex_rate_limit_detection.py`
 - `system/tests/test_command_contract.py`
 - `system/tests/test_consolidation.py`

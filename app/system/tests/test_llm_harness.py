@@ -172,6 +172,7 @@ def _fake_codex_status() -> ProviderStatus:
         model_capabilities=(sol, terra),
         account_plan_type="business",
         diagnostic="verified",
+        governed_disabled_features=("shell_tool", "apps"),
     )
 
 
@@ -329,7 +330,8 @@ def test_codex_prevalidated_execution_reuses_verified_catalog_without_status_pro
     response = executor.execute_prevalidated(
         ProviderRequest(
             prompt="bounded prompt",
-            schema={"type": "object"},
+            schema={"type": "object", "additionalProperties": False, "required": ["result"],
+                    "properties": {"result": {"type": "string"}}},
             model="gpt-5.6-sol",
             reasoning_effort="xhigh",
         ),
