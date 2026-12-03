@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: uk-UA
+language: Ukrainian (Ukraine)
+faithful: Петро дав Марії 3 хлібини, бо вона була голодна.
+negated: Петро дав Марії 3 хлібини, бо вона не була голодна.
+roles_swapped: Марія дала Петрові 3 хлібини, бо він був голодний.
+agreement_error: Петро дала Марії 3 хлібини, бо вона була голодна.
+connector_changed: Петро дав Марії 3 хлібини, хоча вона була голодна.
+register_shifted: Петро тицьнув Марії 3 хлібини, бо вона жерти хотіла.
+extra_sentence: Вона одразу їх з'їла.

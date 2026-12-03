@@ -1,0 +1,96 @@
+schema_version: '1.0'
+pack_id: fr-FR-grammar-analysis-r2
+profile_id: fr-FR
+capability: GRAMMAR_ANALYSIS
+revision: 2
+review_state: READY
+content_provenance: SQS_R2_LLM_BUILT_SEEDS_DETERMINISTIC_CASES
+policy:
+  critical_case_failure: FAIL_REASONING_LEVEL
+  repeat_confirmation_cases: 2
+  minimum_quality: 1.0
+cases:
+- case_id: FRFR-GA-001
+  diagnostic_class: meaning_preservation
+  critical: true
+  priority: 100
+  confirmation: true
+  input: "You are checking one sentence of a translation.\n\nREFERENCE MEANING (English): Peter gave Mary 3 loaves because she was hungry.\nTARGET TEXT (French (France)): Pierre a donné 7 pains à Marie parce qu'elle avait faim.\n\nDecide whether the TARGET TEXT has a material problem, either against the reference meaning or in its own\ngrammar. If it has one, choose the single most specific relation:\n- negation_scope: a negation was added, removed, or moved.\n- participant_reference: who does what to whom has changed.\n- clause_relationship_ambiguity: the logical relation between the clauses (cause, contrast, condition,\n  time) has changed or become unclear.\n- morphology_syntax_agreement: a grammatical error in word forms, agreement, or word order, while the\n  meaning can still be recovered.\n- meaning_preservation: other content (a quantity, an object, an action) differs from the reference.\n\nReturn JSON of the form {\"finding\": {\"material\": true or false, \"relation\": \"<one relation above, or none when there is no material problem>\"}}."
+  expected:
+    finding.material: true
+    finding.relation: meaning_preservation
+  expected_constraints:
+  - materiality must match the planted defect
+  - diagnostic relation must match the planted defect
+  estimated_input_tokens: 345
+  estimated_output_tokens: 40
+- case_id: FRFR-GA-002
+  diagnostic_class: negation_scope
+  critical: true
+  priority: 90
+  confirmation: true
+  input: "You are checking one sentence of a translation.\n\nREFERENCE MEANING (English): Peter gave Mary 3 loaves because she was hungry.\nTARGET TEXT (French (France)): Pierre a donné 3 pains à Marie parce qu'elle n'avait pas faim.\n\nDecide whether the TARGET TEXT has a material problem, either against the reference meaning or in its own\ngrammar. If it has one, choose the single most specific relation:\n- negation_scope: a negation was added, removed, or moved.\n- participant_reference: who does what to whom has changed.\n- clause_relationship_ambiguity: the logical relation between the clauses (cause, contrast, condition,\n  time) has changed or become unclear.\n- morphology_syntax_agreement: a grammatical error in word forms, agreement, or word order, while the\n  meaning can still be recovered.\n- meaning_preservation: other content (a quantity, an object, an action) differs from the reference.\n\nReturn JSON of the form {\"finding\": {\"material\": true or false, \"relation\": \"<one relation above, or none when there is no material problem>\"}}."
+  expected:
+    finding.material: true
+    finding.relation: negation_scope
+  expected_constraints:
+  - materiality must match the planted defect
+  - diagnostic relation must match the planted defect
+  estimated_input_tokens: 347
+  estimated_output_tokens: 40
+- case_id: FRFR-GA-003
+  diagnostic_class: participant_reference
+  critical: true
+  priority: 80
+  confirmation: false
+  input: "You are checking one sentence of a translation.\n\nREFERENCE MEANING (English): Peter gave Mary 3 loaves because she was hungry.\nTARGET TEXT (French (France)): Marie a donné 3 pains à Pierre parce qu'il avait faim.\n\nDecide whether the TARGET TEXT has a material problem, either against the reference meaning or in its own\ngrammar. If it has one, choose the single most specific relation:\n- negation_scope: a negation was added, removed, or moved.\n- participant_reference: who does what to whom has changed.\n- clause_relationship_ambiguity: the logical relation between the clauses (cause, contrast, condition,\n  time) has changed or become unclear.\n- morphology_syntax_agreement: a grammatical error in word forms, agreement, or word order, while the\n  meaning can still be recovered.\n- meaning_preservation: other content (a quantity, an object, an action) differs from the reference.\n\nReturn JSON of the form {\"finding\": {\"material\": true or false, \"relation\": \"<one relation above, or none when there is no material problem>\"}}."
+  expected:
+    finding.material: true
+    finding.relation: participant_reference
+  expected_constraints:
+  - materiality must match the planted defect
+  - diagnostic relation must match the planted defect
+  estimated_input_tokens: 344
+  estimated_output_tokens: 40
+- case_id: FRFR-GA-004
+  diagnostic_class: morphology_syntax_agreement
+  critical: false
+  priority: 70
+  confirmation: false
+  input: "You are checking one sentence of a translation.\n\nREFERENCE MEANING (English): Peter gave Mary 3 loaves because she was hungry.\nTARGET TEXT (French (France)): Pierre ont donné 3 pains à Marie parce qu'elle avait faim.\n\nDecide whether the TARGET TEXT has a material problem, either against the reference meaning or in its own\ngrammar. If it has one, choose the single most specific relation:\n- negation_scope: a negation was added, removed, or moved.\n- participant_reference: who does what to whom has changed.\n- clause_relationship_ambiguity: the logical relation between the clauses (cause, contrast, condition,\n  time) has changed or become unclear.\n- morphology_syntax_agreement: a grammatical error in word forms, agreement, or word order, while the\n  meaning can still be recovered.\n- meaning_preservation: other content (a quantity, an object, an action) differs from the reference.\n\nReturn JSON of the form {\"finding\": {\"material\": true or false, \"relation\": \"<one relation above, or none when there is no material problem>\"}}."
+  expected:
+    finding.material: true
+    finding.relation: morphology_syntax_agreement
+  expected_constraints:
+  - materiality must match the planted defect
+  - diagnostic relation must match the planted defect
+  estimated_input_tokens: 345
+  estimated_output_tokens: 40
+- case_id: FRFR-GA-005
+  diagnostic_class: clause_relationship_ambiguity
+  critical: false
+  priority: 60
+  confirmation: false
+  input: "You are checking one sentence of a translation.\n\nREFERENCE MEANING (English): Peter gave Mary 3 loaves because she was hungry.\nTARGET TEXT (French (France)): Pierre a donné 3 pains à Marie même si elle avait faim.\n\nDecide whether the TARGET TEXT has a material problem, either against the reference meaning or in its own\ngrammar. If it has one, choose the single most specific relation:\n- negation_scope: a negation was added, removed, or moved.\n- participant_reference: who does what to whom has changed.\n- clause_relationship_ambiguity: the logical relation between the clauses (cause, contrast, condition,\n  time) has changed or become unclear.\n- morphology_syntax_agreement: a grammatical error in word forms, agreement, or word order, while the\n  meaning can still be recovered.\n- meaning_preservation: other content (a quantity, an object, an action) differs from the reference.\n\nReturn JSON of the form {\"finding\": {\"material\": true or false, \"relation\": \"<one relation above, or none when there is no material problem>\"}}."
+  expected:
+    finding.material: true
+    finding.relation: clause_relationship_ambiguity
+  expected_constraints:
+  - materiality must match the planted defect
+  - diagnostic relation must match the planted defect
+  estimated_input_tokens: 345
+  estimated_output_tokens: 40
+- case_id: FRFR-GA-006
+  diagnostic_class: zero_finding
+  critical: true
+  priority: 50
+  confirmation: true
+  input: "You are checking one sentence of a translation.\n\nREFERENCE MEANING (English): Peter gave Mary 3 loaves because she was hungry.\nTARGET TEXT (French (France)): Pierre a donné 3 pains à Marie parce qu'elle avait faim.\n\nDecide whether the TARGET TEXT has a material problem, either against the reference meaning or in its own\ngrammar. If it has one, choose the single most specific relation:\n- negation_scope: a negation was added, removed, or moved.\n- participant_reference: who does what to whom has changed.\n- clause_relationship_ambiguity: the logical relation between the clauses (cause, contrast, condition,\n  time) has changed or become unclear.\n- morphology_syntax_agreement: a grammatical error in word forms, agreement, or word order, while the\n  meaning can still be recovered.\n- meaning_preservation: other content (a quantity, an object, an action) differs from the reference.\n\nReturn JSON of the form {\"finding\": {\"material\": true or false, \"relation\": \"<one relation above, or none when there is no material problem>\"}}."
+  expected:
+    finding.material: false
+    finding.relation: none
+  expected_constraints:
+  - materiality must match the planted defect
+  - diagnostic relation must match the planted defect
+  estimated_input_tokens: 345
+  estimated_output_tokens: 40

@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: ml-IN
+language: Malayalam (India)
+faithful: പത്രോസ് മറിയയ്ക്ക് 3 അപ്പം കൊടുത്തു, കാരണം അവൾക്ക് വിശന്നിരുന്നു.
+negated: പത്രോസ് മറിയയ്ക്ക് 3 അപ്പം കൊടുത്തു, കാരണം അവൾക്ക് വിശന്നിരുന്നില്ല.
+roles_swapped: മറിയ പത്രോസിന് 3 അപ്പം കൊടുത്തു, കാരണം അവന് വിശന്നിരുന്നു.
+agreement_error: പത്രോസ് മറിയയ്ക്ക് 3 അപ്പം കൊടുത്തു, കാരണം അവളെ വിശന്നിരുന്നു.
+connector_changed: അവൾക്ക് വിശന്നിരുന്നെങ്കിലും പത്രോസ് മറിയയ്ക്ക് 3 അപ്പം കൊടുത്തു.
+register_shifted: പത്രോസ് മറിയക്ക് 3 അപ്പം കൊടുത്തു, അവൾക്ക് നല്ല വെശപ്പുണ്ടാരുന്നു.
+extra_sentence: അവൾ ഉടനെ അവ തിന്നു.

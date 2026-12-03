@@ -51,3 +51,43 @@ def test_seed_catalog_declares_pack_state_ready():
     for path in (root() / "seed" / "languages").glob("*.yml"):
         payload = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert payload["profile_build"]["evaluation_pack_state"] == "READY"
+
+
+def test_committed_packs_match_their_seeds():
+    """The packs are generated: an edited seed or pack must be regenerated, never hand-edited."""
+    from sage_sqs.evaluation.pack_builder import main
+
+    assert main(["--root", str(root()), "--check"]) == 0
+
+
+def test_no_prompt_gives_away_its_answer():
+    """Review finding SQS-2: a model must read the text, not the prompt, to answer.
+
+    Within a pack every prompt is the same template; only the sentence(s) under review differ. So the
+    diagnostic class and the expected answer cannot be read off the instructions.
+    """
+    catalog = load_pack_catalog(root() / "config" / "evaluation-packs")
+    text_lines = ("TARGET TEXT", "ORIGINAL:", "CANDIDATE:", "AUTHORIZED CHANGE:")
+    for pack in catalog.values():
+        templates = {
+            "\n".join(line for line in case.prompt.splitlines() if not line.startswith(text_lines))
+            for case in pack.cases
+        }
+        assert len(templates) == 1, pack.pack_id
+        if pack.capability == "SEMANTIC_REWRITE":
+            assert not any(case.diagnostic_class in case.prompt for case in pack.cases), pack.pack_id
+
+
+def test_every_case_carries_text_in_its_profile_language():
+    """Each case shows the profile's own sentence; the expected answers differ within a pack."""
+    from sage_sqs.evaluation.pack_builder import CONTENT_PROVENANCE, SEED_FIELDS
+
+    catalog = load_pack_catalog(root() / "config" / "evaluation-packs")
+    for (profile_id, _), pack in catalog.items():
+        seed = yaml.safe_load((root() / "config" / "evaluation-seeds" / f"{profile_id}.yml").read_text(encoding="utf-8"))
+        assert pack.revision == 2
+        sentences = [seed[name] for name in SEED_FIELDS[:6]] + [seed["faithful"].replace("3", "7")]
+        assert all(any(sentence in case.prompt for sentence in sentences) for case in pack.cases), pack.pack_id
+        assert len({tuple(sorted(case.expected.items())) for case in pack.cases}) >= 3, pack.pack_id
+    raw = yaml.safe_load(next((root() / "config" / "evaluation-packs").glob("*.yml")).read_text(encoding="utf-8"))
+    assert raw["content_provenance"] == CONTENT_PROVENANCE

@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: ha-NG
+language: Hausa (Nigeria)
+faithful: Bitrus ya ba Maryamu gurasa 3 saboda tana jin yunwa.
+negated: Bitrus ya ba Maryamu gurasa 3 saboda ba ta jin yunwa.
+roles_swapped: Maryamu ta ba Bitrus gurasa 3 saboda yana jin yunwa.
+agreement_error: Bitrus ta ba Maryamu gurasa 3 saboda tana jin yunwa.
+connector_changed: Bitrus ya ba Maryamu gurasa 3 ko da yake tana jin yunwa.
+register_shifted: Bitrus ya ba Maryamu gurasa 3 don yunwa na cin ta.
+extra_sentence: Nan take ta cinye su.

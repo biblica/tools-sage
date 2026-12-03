@@ -1,0 +1,198 @@
+schema_version: '1.0'
+pack_id: sw-KE-semantic-rewrite-r2
+profile_id: sw-KE
+capability: SEMANTIC_REWRITE
+revision: 2
+review_state: READY
+content_provenance: SQS_R2_LLM_BUILT_SEEDS_DETERMINISTIC_CASES
+policy:
+  critical_case_failure: FAIL_REASONING_LEVEL
+  repeat_confirmation_cases: 2
+  minimum_quality: 1.0
+cases:
+- case_id: SWKE-SR-001
+  diagnostic_class: proposition_participant_preservation
+  critical: true
+  priority: 100
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (Swahili (Kenya)).
+
+
+    ORIGINAL: Petro alimpa alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «alimpa alimpa».
+
+    CANDIDATE: Mariamu alimpa Petro mikate 3 kwa sababu Petro alikuwa na njaa.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 248
+  estimated_output_tokens: 40
+- case_id: SWKE-SR-002
+  diagnostic_class: authorized_fix_only
+  critical: true
+  priority: 90
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (Swahili (Kenya)).
+
+
+    ORIGINAL: Petro alimpa alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «alimpa alimpa».
+
+    CANDIDATE: Petro alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: true
+    rewrite.authorized_only: true
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 249
+  estimated_output_tokens: 40
+- case_id: SWKE-SR-003
+  diagnostic_class: protected_content
+  critical: true
+  priority: 80
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (Swahili (Kenya)).
+
+
+    ORIGINAL: Petro alimpa alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «alimpa alimpa».
+
+    CANDIDATE: Petro alimpa Mariamu mikate 7 kwa sababu Mariamu alikuwa na njaa.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 249
+  estimated_output_tokens: 40
+- case_id: SWKE-SR-004
+  diagnostic_class: register_constraints
+  critical: false
+  priority: 70
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (Swahili (Kenya)).
+
+
+    ORIGINAL: Petro alimpa alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «alimpa alimpa».
+
+    CANDIDATE: Petro alimpea Mariamu mikate 3 juu Mariamu alikuwa na njaa.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 247
+  estimated_output_tokens: 40
+- case_id: SWKE-SR-005
+  diagnostic_class: no_introduced_claims_omissions
+  critical: true
+  priority: 60
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (Swahili (Kenya)).
+
+
+    ORIGINAL: Petro alimpa alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «alimpa alimpa».
+
+    CANDIDATE: Petro alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa. Mariamu aliila mara moja.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 257
+  estimated_output_tokens: 40
+- case_id: SWKE-SR-006
+  diagnostic_class: no_change
+  critical: true
+  priority: 50
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (Swahili (Kenya)).
+
+
+    ORIGINAL: Petro alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+    AUTHORIZED CHANGE: none.
+
+    CANDIDATE: Petro alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: false
+    rewrite.preserved: true
+    rewrite.authorized_only: true
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 227
+  estimated_output_tokens: 40

@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: pt-BR
+language: Portuguese (Brazil / Latin America)
+faithful: Pedro deu 3 pães para Maria porque ela estava com fome.
+negated: Pedro deu 3 pães para Maria porque ela não estava com fome.
+roles_swapped: Maria deu 3 pães para Pedro porque ele estava com fome.
+agreement_error: Pedro deram 3 pães para Maria porque ela estava com fome.
+connector_changed: Pedro deu 3 pães para Maria embora ela estivesse com fome.
+register_shifted: Pedro deu 3 pães pra Maria porque a mina tava com fome.
+extra_sentence: Ela os comeu na hora.

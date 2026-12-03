@@ -12,31 +12,14 @@ from sage_sqs.providers.base import ProviderResult
 from sage_sqs.repository import Repository
 from sage_sqs.worker import Worker
 
+from pack_oracle import answer
+
 
 class PassingProvider:
     def execute(self, *, model_id, reasoning, prompt):
         # Medium is production-capable; Low deliberately fails the first critical case.
         passed = reasoning != "low"
-        if "rewrite.changed" in prompt:
-            no_change = "no_change" in prompt
-            payload = {"rewrite": {
-                "changed": False if (passed and no_change) else bool(passed),
-                "preserved": bool(passed),
-                "authorized_only": bool(passed),
-            }}
-        else:
-            diagnostics = [
-                "meaning_preservation", "negation_scope", "participant_reference",
-                "morphology_syntax_agreement", "clause_relationship_ambiguity", "zero_finding",
-            ]
-            diagnostic = next((value for value in diagnostics if value in prompt), "other")
-            if passed and diagnostic == "zero_finding":
-                finding = {"material": False, "relation": "none"}
-            elif passed:
-                finding = {"material": True, "relation": diagnostic}
-            else:
-                finding = {"material": False, "relation": "other"}
-            payload = {"finding": finding}
+        payload = answer(prompt, correct=passed)
         return ProviderResult(text=json.dumps(payload), input_tokens=100, output_tokens=20, usage_raw={})
 
 

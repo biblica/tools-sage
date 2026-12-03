@@ -1,0 +1,198 @@
+schema_version: '1.0'
+pack_id: de-DE-semantic-rewrite-r2
+profile_id: de-DE
+capability: SEMANTIC_REWRITE
+revision: 2
+review_state: READY
+content_provenance: SQS_R2_LLM_BUILT_SEEDS_DETERMINISTIC_CASES
+policy:
+  critical_case_failure: FAIL_REASONING_LEVEL
+  repeat_confirmation_cases: 2
+  minimum_quality: 1.0
+cases:
+- case_id: DEDE-SR-001
+  diagnostic_class: proposition_participant_preservation
+  critical: true
+  priority: 100
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (German (Germany)).
+
+
+    ORIGINAL: Peter gab gab Maria 3 Brote, weil sie hungrig war.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «gab gab».
+
+    CANDIDATE: Maria gab Peter 3 Brote, weil er hungrig war.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 233
+  estimated_output_tokens: 40
+- case_id: DEDE-SR-002
+  diagnostic_class: authorized_fix_only
+  critical: true
+  priority: 90
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (German (Germany)).
+
+
+    ORIGINAL: Peter gab gab Maria 3 Brote, weil sie hungrig war.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «gab gab».
+
+    CANDIDATE: Peter gab Maria 3 Brote, weil sie hungrig war.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: true
+    rewrite.authorized_only: true
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 233
+  estimated_output_tokens: 40
+- case_id: DEDE-SR-003
+  diagnostic_class: protected_content
+  critical: true
+  priority: 80
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (German (Germany)).
+
+
+    ORIGINAL: Peter gab gab Maria 3 Brote, weil sie hungrig war.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «gab gab».
+
+    CANDIDATE: Peter gab Maria 7 Brote, weil sie hungrig war.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 233
+  estimated_output_tokens: 40
+- case_id: DEDE-SR-004
+  diagnostic_class: register_constraints
+  critical: false
+  priority: 70
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (German (Germany)).
+
+
+    ORIGINAL: Peter gab gab Maria 3 Brote, weil sie hungrig war.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «gab gab».
+
+    CANDIDATE: Peter hat Maria 3 Brote rübergeschoben, weil sie Kohldampf hatte.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 240
+  estimated_output_tokens: 40
+- case_id: DEDE-SR-005
+  diagnostic_class: no_introduced_claims_omissions
+  critical: true
+  priority: 60
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (German (Germany)).
+
+
+    ORIGINAL: Peter gab gab Maria 3 Brote, weil sie hungrig war.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «gab gab».
+
+    CANDIDATE: Peter gab Maria 3 Brote, weil sie hungrig war. Sie aß sie sofort auf.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 241
+  estimated_output_tokens: 40
+- case_id: DEDE-SR-006
+  diagnostic_class: no_change
+  critical: true
+  priority: 50
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (German (Germany)).
+
+
+    ORIGINAL: Peter gab Maria 3 Brote, weil sie hungrig war.
+
+    AUTHORIZED CHANGE: none.
+
+    CANDIDATE: Peter gab Maria 3 Brote, weil sie hungrig war.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: false
+    rewrite.preserved: true
+    rewrite.authorized_only: true
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 215
+  estimated_output_tokens: 40

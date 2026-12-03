@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: id-ID
+language: Indonesian (Indonesia)
+faithful: Petrus memberi Maria 3 roti karena Maria lapar.
+negated: Petrus memberi Maria 3 roti karena Maria tidak lapar.
+roles_swapped: Maria memberi Petrus 3 roti karena Petrus lapar.
+agreement_error: Petrus Maria memberi 3 roti karena Maria lapar.
+connector_changed: Petrus memberi Maria 3 roti walaupun Maria lapar.
+register_shifted: Petrus ngasih Maria 3 roti soalnya Maria laper.
+extra_sentence: Maria langsung memakannya.

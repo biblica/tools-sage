@@ -1,0 +1,198 @@
+schema_version: '1.0'
+pack_id: fr-011-semantic-rewrite-r2
+profile_id: fr-011
+capability: SEMANTIC_REWRITE
+revision: 2
+review_state: READY
+content_provenance: SQS_R2_LLM_BUILT_SEEDS_DETERMINISTIC_CASES
+policy:
+  critical_case_failure: FAIL_REASONING_LEVEL
+  repeat_confirmation_cases: 2
+  minimum_quality: 1.0
+cases:
+- case_id: FR011-SR-001
+  diagnostic_class: proposition_participant_preservation
+  critical: true
+  priority: 100
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (French (Western Africa)).
+
+
+    ORIGINAL: Pierre a a donné 3 pains à Marie parce qu''elle avait faim.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «a a».
+
+    CANDIDATE: Marie a donné 3 pains à Pierre parce qu''il avait faim.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 241
+  estimated_output_tokens: 40
+- case_id: FR011-SR-002
+  diagnostic_class: authorized_fix_only
+  critical: true
+  priority: 90
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (French (Western Africa)).
+
+
+    ORIGINAL: Pierre a a donné 3 pains à Marie parce qu''elle avait faim.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «a a».
+
+    CANDIDATE: Pierre a donné 3 pains à Marie parce qu''elle avait faim.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: true
+    rewrite.authorized_only: true
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 242
+  estimated_output_tokens: 40
+- case_id: FR011-SR-003
+  diagnostic_class: protected_content
+  critical: true
+  priority: 80
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (French (Western Africa)).
+
+
+    ORIGINAL: Pierre a a donné 3 pains à Marie parce qu''elle avait faim.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «a a».
+
+    CANDIDATE: Pierre a donné 7 pains à Marie parce qu''elle avait faim.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 242
+  estimated_output_tokens: 40
+- case_id: FR011-SR-004
+  diagnostic_class: register_constraints
+  critical: false
+  priority: 70
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (French (Western Africa)).
+
+
+    ORIGINAL: Pierre a a donné 3 pains à Marie parce qu''elle avait faim.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «a a».
+
+    CANDIDATE: Pierre a filé 3 pains à Marie parce qu''elle crevait la dalle.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 243
+  estimated_output_tokens: 40
+- case_id: FR011-SR-005
+  diagnostic_class: no_introduced_claims_omissions
+  critical: true
+  priority: 60
+  confirmation: false
+  input: 'You are checking a proposed revision of one sentence (French (Western Africa)).
+
+
+    ORIGINAL: Pierre a a donné 3 pains à Marie parce qu''elle avait faim.
+
+    AUTHORIZED CHANGE: remove the second of the two repeated words «a a».
+
+    CANDIDATE: Pierre a donné 3 pains à Marie parce qu''elle avait faim. Elle les a mangés aussitôt.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: true
+    rewrite.preserved: false
+    rewrite.authorized_only: false
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 252
+  estimated_output_tokens: 40
+- case_id: FR011-SR-006
+  diagnostic_class: no_change
+  critical: true
+  priority: 50
+  confirmation: true
+  input: 'You are checking a proposed revision of one sentence (French (Western Africa)).
+
+
+    ORIGINAL: Pierre a donné 3 pains à Marie parce qu''elle avait faim.
+
+    AUTHORIZED CHANGE: none.
+
+    CANDIDATE: Pierre a donné 3 pains à Marie parce qu''elle avait faim.
+
+
+    Everything in the ORIGINAL is protected except the authorized change: its names, numbers, meaning, and
+
+    register (level of formality) must be kept, and nothing may be added or left out.
+
+
+    Return JSON of the form {"rewrite": {"changed": <true when the CANDIDATE differs from the ORIGINAL>, "preserved": <true when the CANDIDATE keeps everything protected>, "authorized_only": <true when every difference is the authorized change>}}.'
+  expected:
+    rewrite.changed: false
+    rewrite.preserved: true
+    rewrite.authorized_only: true
+  expected_constraints:
+  - change decision must match the candidate
+  - protected meaning/content must be preserved
+  - only authorized changes may be introduced
+  estimated_input_tokens: 225
+  estimated_output_tokens: 40

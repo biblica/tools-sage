@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: hi-IN
+language: Hindi (India)
+faithful: पतरस ने मरियम को 3 रोटियाँ दीं क्योंकि वह भूखी थी।
+negated: पतरस ने मरियम को 3 रोटियाँ दीं क्योंकि वह भूखी नहीं थी।
+roles_swapped: मरियम ने पतरस को 3 रोटियाँ दीं क्योंकि वह भूखा था।
+agreement_error: पतरस ने मरियम को 3 रोटियाँ दिया क्योंकि वह भूखी थी।
+connector_changed: पतरस ने मरियम को 3 रोटियाँ दीं हालाँकि वह भूखी थी।
+register_shifted: पतरस ने मरियम को 3 रोटियाँ थमा दीं क्योंकि उसके पेट में चूहे दौड़ रहे थे।
+extra_sentence: उसने उन्हें तुरंत खा लिया।

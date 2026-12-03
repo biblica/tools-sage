@@ -7,6 +7,8 @@ from sage_sqs.providers.base import ProviderResult
 from sage_sqs.repository import Repository
 from sage_sqs.worker import Worker, claim_next_planned_test
 
+from pack_oracle import answer
+
 
 class FakeProvider:
     def __init__(self, pass_map=None, *, error=None):
@@ -19,27 +21,8 @@ class FakeProvider:
         if self.error:
             raise self.error
         passed = self.pass_map.get(reasoning, False)
-        if "rewrite.changed" in prompt:
-            no_change = "no_change" in prompt
-            rewrite = {
-                "changed": False if (passed and no_change) else bool(passed),
-                "preserved": bool(passed),
-                "authorized_only": bool(passed),
-            }
-            return ProviderResult(text=json.dumps({"rewrite": rewrite}), input_tokens=100, output_tokens=20, usage_raw={})
-        diagnostics = [
-            "meaning_preservation", "negation_scope", "participant_reference",
-            "morphology_syntax_agreement", "clause_relationship_ambiguity", "zero_finding",
-        ]
-        diagnostic = next((name for name in diagnostics if name in prompt), "other")
-        if passed and diagnostic == "zero_finding":
-            finding = {"material": False, "relation": "none"}
-        elif passed:
-            finding = {"material": True, "relation": diagnostic}
-        else:
-            finding = {"material": False, "relation": "other"}
-        return ProviderResult(text=json.dumps({"finding": finding}), input_tokens=100, output_tokens=20, usage_raw={})
-
+        payload = answer(prompt, correct=passed)
+        return ProviderResult(text=json.dumps(payload), input_tokens=100, output_tokens=20, usage_raw={})
 
 
 def setup_repo(tmp_path):

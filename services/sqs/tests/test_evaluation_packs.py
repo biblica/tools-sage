@@ -89,7 +89,7 @@ def test_fail_fast_does_not_execute_lower_priority_case():
 
 def test_seed_packs_load_and_have_critical_cases():
     root = Path(__file__).resolve().parents[1] / "config" / "evaluation-packs"
-    for name in ["en-US-grammar-analysis-r1.yml", "uk-UA-grammar-analysis-r1.yml"]:
+    for name in ["en-US-grammar-analysis-r2.yml", "uk-UA-grammar-analysis-r2.yml"]:
         loaded = load_pack(root / name)
         assert loaded.capability == "GRAMMAR_ANALYSIS"
         assert any(c.critical for c in loaded.cases)

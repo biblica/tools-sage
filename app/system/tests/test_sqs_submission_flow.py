@@ -28,23 +28,32 @@ class FakeProvider:
         self.calls: list[str] = []
 
     def execute(self, *, model_id: str, reasoning: str, prompt: str):
-        """Return a scripted finding matching this fixture pack's diagnostic_class convention."""
+        """Answer from the case's hidden expectation (right when passing, wrong otherwise).
+
+        Revision-2 packs do not name the answer in the prompt, so the fake looks the case up by its exact
+        provider prompt, as `services/sqs/tests/pack_oracle.py` does.
+        """
+        from sage_sqs.evaluation.packs import load_pack_catalog
         from sage_sqs.providers.base import ProviderResult
 
         self.calls.append(reasoning)
         passed = self.pass_map.get(reasoning, False)
-        diagnostics = (
-            "meaning_preservation", "negation_scope", "participant_reference",
-            "morphology_syntax_agreement", "clause_relationship_ambiguity", "zero_finding",
+        expected = next(
+            dict(case.expected)
+            for pack in load_pack_catalog(_PACK_DIR).values()
+            for case in pack.cases
+            if case.provider_prompt() == prompt
         )
-        diagnostic = next((name for name in diagnostics if name in prompt), "other")
-        if passed and diagnostic == "zero_finding":
-            finding = {"material": False, "relation": "none"}
-        elif passed:
-            finding = {"material": True, "relation": diagnostic}
-        else:
-            finding = {"material": False, "relation": "other"}
-        return ProviderResult(text=json.dumps({"finding": finding}), input_tokens=100, output_tokens=20, usage_raw={})
+        payload: dict = {}
+        for path, value in expected.items():
+            if not passed:
+                value = (not value) if isinstance(value, bool) else "other"
+            *parents, leaf = path.split(".")
+            node = payload
+            for part in parents:
+                node = node.setdefault(part, {})
+            node[leaf] = value
+        return ProviderResult(text=json.dumps(payload), input_tokens=100, output_tokens=20, usage_raw={})
 
 
 def _bundle(*, profile_id: str = "en-US", model_id: str = "gpt-x") -> dict:

@@ -1,0 +1,12 @@
+# LLM-built seed (2026-12-03) for the SQS exact-profile evaluation packs; nothing here is hand-labelled.
+# `faithful` renders the fixed English reference in pack_builder.py; each other sentence carries one
+# known defect. Regenerate the packs with `python -m sage_sqs.evaluation.pack_builder` after any edit.
+profile_id: sw-KE
+language: Swahili (Kenya)
+faithful: Petro alimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+negated: Petro alimpa Mariamu mikate 3 kwa sababu Mariamu hakuwa na njaa.
+roles_swapped: Mariamu alimpa Petro mikate 3 kwa sababu Petro alikuwa na njaa.
+agreement_error: Petro walimpa Mariamu mikate 3 kwa sababu Mariamu alikuwa na njaa.
+connector_changed: Petro alimpa Mariamu mikate 3 ingawa Mariamu alikuwa na njaa.
+register_shifted: Petro alimpea Mariamu mikate 3 juu Mariamu alikuwa na njaa.
+extra_sentence: Mariamu aliila mara moja.

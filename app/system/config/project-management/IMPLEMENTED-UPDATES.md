@@ -9,6 +9,31 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-002 — SQS evaluation packs built from LLM-built seeds; answers no longer readable from the prompt (review finding SQS-2)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202` (also `MS-SQS`)
+- **TODO:** none (PO direction 2026-12-03: "fix sqs-1&2")
+- **Implemented:**
+  - The 40 revision-1 packs (`SQS_0.02A1_STRUCTURAL_CONTRACT_FIXTURES`) held no text, and each case's
+    answer could be read off the class name in its prompt. They are replaced by 40 revision-2 packs
+    (`SQS_R2_LLM_BUILT_SEEDS_DETERMINISTIC_CASES`), same pack layout, classes, flags and scoring paths.
+  - `sage_sqs/evaluation/pack_builder.py` generates the packs from one LLM-built seed per profile
+    (`config/evaluation-seeds/<profile>.yml`): a sentence in the profile language rendering a fixed English
+    reference, and variants each carrying one known defect. Expected answers follow by construction;
+    nothing is hand-labelled. The 3 -> 7 number change and the repeated word a rewrite must remove are
+    made in code. `--check` verifies the committed packs match the seeds.
+  - Tests: packs match the seeds; every prompt in a pack is one template, so neither class nor answer is in
+    the instructions; every case shows text in its profile language. The SQS test fakes answer from the
+    hidden expectations (`tests/pack_oracle.py`) instead of reading the class name from the prompt.
+- **Verification:** SQS suite in `services/sqs/.venv`: 147 passed. Live through SAGE's bridge: Claude Opus
+  5.5 agreed with 239 of 240 expected answers; the one miss was a Malayalam seed whose "agreement error"
+  also read as a role change, corrected. After `IMP-20261203-001`, with SQS's own scorer: Claude ml-IN
+  12 of 12, Codex `gpt-6.2-sol` de-DE 12 of 12.
+- **Not done:** the seeds are one model's writing; no second-model or native-speaker pass yet for Hausa,
+  Yoruba, Swahili (DR Congo) or Malayalam. Existing SQS qualification records are not recorded against a
+  pack revision, so any made with revision 1 should be re-run (none exist on this machine).
+
 ### IMP-20261203-001 — SQS cases run on both provider channels: open schemas are not enforced (review findings SQS-1, SQS-5)
 
 - **Version:** `0.02b1`
