@@ -9,6 +9,24 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261203-011 — Operator decides at a Run stop (stop policy step 4)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 4 of the plan in `reviews/RUN-STOPS-20261203.md`)
+- **Implemented:** commit `0c5b6fc`. A stop that is not external asks the Operator: Proceed with "[issue]"
+  (only for unit stops in family P2: the unit is reported `NOT_ASSESSED` under its code and the Run
+  continues), Terminate Run, or keep the Run open to repair the cause. Terminate records
+  `diagnostics/RUN-TERMINATED.json`, reports every remaining unit `NOT_ASSESSED` (`RUN_TERMINATED`),
+  publishes the partial report through the normal aggregation and closes the Run `TERMINATED` (result
+  `CANCELLED`); BIC leaves TARGET untouched. With no Operator present (input closed) SAGE terminates and
+  records the open question. Stops at Run boundaries get the same prompt. External stops never ask.
+- **Verification:** full suite 2603 passed, 2 skipped, 1 failed (menu title missing from localization);
+  after adding the title, localization and documentation contracts: 65 passed; Run stop tests 49 passed.
+- **Not done:** Proceed families P1 and P3-P6 (step 5); class c codes outside the old stop sets still retry
+  to `NOT_ASSESSED` without asking; NCA and PCC terminate with the exception report only; the CLI path;
+  reuse of a terminated Run's finished units by a later Run; the menu title translations are drafts.
+
 ### IMP-20261203-010 — Run stop catalog (stop policy step 2)
 
 - **Version:** `0.02b1`
