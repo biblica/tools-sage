@@ -705,7 +705,7 @@ def test_bic_chain_asks_before_replacing_existing_target_text(make_workspace, mo
     assert attempts == ["inspect", "rewrite", "self_check"]
     assert finished.status == "COMPLETE"
     output = center.io.output.getvalue()
-    assert "already has text in 2 verse(s)" in output and "MAT 1:1, MAT 1:2" in output
+    assert "already has different text in 2 verse(s)" in output and "MAT 1:1, MAT 1:2" in output
     assert json.loads((run.root / "target-replacement-confirmed.json").read_text(encoding="utf-8"))["references"] == [
         "MAT 1:1", "MAT 1:2"
     ]

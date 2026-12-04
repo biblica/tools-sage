@@ -26,9 +26,12 @@ the secondary option (`--target PROJECT`). Commit history, revert, and generatio
 both modes; Job internals stay in `localdata/work/jobs/bic/`.
 
 BIC never reads or revises existing TARGET text: each Run replaces the verses in its scope with a new rewrite
-from SOURCE. When a Paratext TARGET already has text, the Job wizard says so, and before SELF-CHECK the menu
-lists the in-scope verses that will be replaced and asks once per Run. Declining keeps the staged rewrite,
-leaves the TARGET untouched, and reports the scope (`BIC_TARGET_REPLACEMENT_DECLINED`). Each commit record
+from SOURCE. When a Paratext TARGET already has text, the Job wizard says so, and the menu asks once per Run
+before that text changes: before SELF-CHECK when the rewrite would change verses that already have text (it
+lists those verses), or at the SELF-CHECK commit when only the final text differs. Text identical to what
+TARGET already holds (for example a replacement Run committing the same rewrite again) is committed without
+the question. Declining keeps the staged rewrite, leaves the TARGET untouched, and reports the scope
+(`BIC_TARGET_REPLACEMENT_DECLINED`); later scopes of the same Run are declined without asking again. Each commit record
 lists `replaced_existing_text`; Revert TARGET Scope restores the previous text.
 
 **Evidence invariant:** content evidence is SAGE-local and governed. Use only sealed SOURCE, lexical-only DONOR, explicitly routed OL, authorized project-index evidence, and derived packs traceable to those sources. Model recall/pretraining, external Scripture/translations/lexicons/commentary, web/search, and unstated facts are prohibited as evidence. General model competence is limited to orthography, morphology, grammar, and syntax and may not supply missing content.

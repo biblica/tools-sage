@@ -145,6 +145,7 @@ from .resource_status_report import (
 from .bic_output import (
     ensure_generated_target,
     existing_target_text,
+    target_text_replaced,
     generated_target_id,
     generated_target_record,
     generated_target_root,
@@ -3824,6 +3825,10 @@ class SageControlCenter:
         manifest_path: Path,
     ) -> Run:
         """Submit one governed result; rejected provider output is retryable at task scope."""
+        if project.tool == "bic" and str(_json_file(manifest_path).get("operation") or "") == "self_check":
+            # The SELF-CHECK submit commits TARGET: ask first if its final text changes existing TARGET text.
+            if not self._confirm_target_commit(project, run, manifest_path):
+                return run
         declared_manifest = declare_governed_path(self.root, manifest_path, "task manifest")
         result = self._run_with_status(
             f"Submitting governed {project.tool.upper()} result...",
@@ -4417,36 +4422,24 @@ class SageControlCenter:
                 )
                 return run
 
+    _TARGET_CONFIRMED = "target-replacement-confirmed.json"
+    _TARGET_DECLINED = "target-replacement-declined.json"
+
     def _confirm_target_replacement(self, project: Job, run: Run, rewrite_path: Path) -> bool:
         """Ask once per Run before SELF-CHECK replaces existing Paratext TARGET text; never a hard stop.
 
-        A localdata TARGET, or a scope whose TARGET verses are empty, needs no question. A decline
-        keeps the staged REWRITE candidate, leaves the TARGET untouched, and reports the scope.
+        A localdata TARGET, or a scope where the REWRITE candidate leaves every verse that already has
+        text unchanged, needs no question here; the SELF-CHECK commit checks its final text again
+        (``_confirm_target_commit``). A decline keeps the staged REWRITE candidate, leaves the TARGET
+        untouched, and reports the scope.
         """
-        marker = run.root / "target-replacement-confirmed.json"
-        if marker.is_file() or generated_target_record(self.root, project.output_project) is not None:
+        decision = self._target_replacement_decision(
+            project, run, rewrite_path, rewrite_path.parent / "output" / "rewrite.usfm"
+        )
+        if decision is not False:
             return True
-        config = load_ecosystem(self.store.ensure_runtime_files(project))
         manifest = _json_file(rewrite_path)
         scope_value = str(manifest.get("target_scope") or manifest.get("scope") or run.scope)
-        references = [
-            reference
-            for rows in existing_target_text(config.project(project.output_project), scope_value).values()
-            for reference in rows
-        ]
-        if not references:
-            return True
-        shown = ", ".join(references[:8]) + (f", and {len(references) - 8} more" if len(references) > 8 else "")
-        self.io.write(
-            f"TARGET {project.output_project} already has text in {len(references)} verse(s) of {scope_value}: {shown}."
-        )
-        self.io.write(
-            "SELF-CHECK will replace them with the new rewrite. The previous text stays in TARGET history "
-            "and can be restored with Revert TARGET Scope."
-        )
-        if self.io.confirm("Replace the existing TARGET text in this Run?", default=False):
-            atomic_write_json(marker, {"scope": scope_value, "references": references, "confirmed_utc": utc_now()})
-            return True
         record_exception(run.root, ExceptionRecord(
             tool="bic",
             code="BIC_TARGET_REPLACEMENT_DECLINED",
@@ -4458,9 +4451,90 @@ class SageControlCenter:
             run_id=run.run_id,
             job_id=project.job_id,
             stage="SELF_CHECK",
-            coordinates=tuple(references),
+            coordinates=tuple(
+                _json_file(run.root / self._TARGET_DECLINED).get("references") or [scope_value]
+            ),
             severity="INFORMATION",
         ))
+        return False
+
+    def _confirm_target_commit(self, project: Job, run: Run, self_check_path: Path) -> bool:
+        """Before a SELF-CHECK commit, ask only if its final text would change existing TARGET text.
+
+        Committing text identical to what TARGET already holds (a replacement Run committing the same
+        rewrite again) needs no question. A decline reports the unit NOT_ASSESSED and leaves TARGET untouched.
+        """
+        decision = self._target_replacement_decision(
+            project, run, self_check_path, self_check_path.parent / "output" / "self-check.usfm"
+        )
+        if decision is not False:
+            return True
+        manifest = _json_file(self_check_path)
+        scope_value = str(manifest.get("target_scope") or manifest.get("scope") or run.scope)
+        seal_unit_not_assessed(
+            run.root,
+            self_check_path,
+            tool="bic",
+            code="BIC_TARGET_REPLACEMENT_DECLINED",
+            message=(
+                f"The Operator declined to replace existing TARGET text in {scope_value}; the SELF-CHECK result "
+                "was not committed and TARGET is untouched."
+            ),
+            run_id=run.run_id,
+            job_id=project.job_id,
+            work_unit=scope_value,
+            stage="SELF_CHECK",
+        )
+        return False
+
+    def _target_replacement_decision(
+        self, project: Job, run: Run, manifest_path: Path, candidate_path: Path
+    ) -> bool | None:
+        """Return True (confirmed earlier), False (declined, now or earlier in this Run) or None (no question).
+
+        The question is asked only when committing the candidate would change a verse that already has
+        text in a Paratext TARGET; it lists those verses. When SAGE cannot tell, every in-scope verse with
+        text is listed, as before.
+        """
+        if (run.root / self._TARGET_CONFIRMED).is_file() or generated_target_record(
+            self.root, project.output_project
+        ) is not None:
+            return True
+        if (run.root / self._TARGET_DECLINED).is_file():
+            return False
+        config = load_ecosystem(self.store.ensure_runtime_files(project))
+        target = config.project(project.output_project)
+        manifest = _json_file(manifest_path)
+        scope_value = str(manifest.get("target_scope") or manifest.get("scope") or run.scope)
+        changed = (
+            target_text_replaced(target, scope_value, candidate_path.read_text(encoding="utf-8"))
+            if candidate_path.is_file()
+            else None
+        )
+        references = changed if changed is not None else [
+            reference for rows in existing_target_text(target, scope_value).values() for reference in rows
+        ]
+        if not references:
+            return None
+        shown = ", ".join(references[:8]) + (f", and {len(references) - 8} more" if len(references) > 8 else "")
+        self.io.write(
+            f"TARGET {project.output_project} already has different text in {len(references)} verse(s) of "
+            f"{scope_value}: {shown}."
+        )
+        self.io.write(
+            "This Run will replace them with the new rewrite. The previous text stays in TARGET history "
+            "and can be restored with Revert TARGET Scope."
+        )
+        if self.io.confirm("Replace the existing TARGET text in this Run?", default=False):
+            atomic_write_json(
+                run.root / self._TARGET_CONFIRMED,
+                {"scope": scope_value, "references": references, "confirmed_utc": utc_now()},
+            )
+            return True
+        atomic_write_json(
+            run.root / self._TARGET_DECLINED,
+            {"scope": scope_value, "references": references, "declined_utc": utc_now()},
+        )
         return False
 
     _BIC_CREATE_STAGE_SUFFIX = " task creation"

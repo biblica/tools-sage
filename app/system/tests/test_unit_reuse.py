@@ -490,3 +490,94 @@ def test_operator_proceed_on_a_stale_nca_snapshot_seals_a_reusing_replacement(ma
     assert center.store.load_run(job, run.run_id).status == "ABANDONED"
     assert (replacement.root / "snapshot").is_dir()
     assert reuse_source(replacement.root)["source_run_id"] == run.run_id
+
+
+# --- BIC: the existing-TARGET question is skipped when the commit would not change existing text ----------
+
+
+TARGET_BOOK = "\\id MAT\n\\c 1\n\\v 1 Alpha beta.\n\\v 2 Gamma delta.\n"
+
+
+def _bic_target_run(make_workspace, answers: list[str]):
+    """Return a BIC Job and Run whose Paratext TARGET already has MAT 1:1-2 text, and a scripted center."""
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    book = root.parent / "localdata" / "work" / "projects" / "usBOLx1" / "41MAT.SFM"
+    book.parent.mkdir(parents=True, exist_ok=True)
+    book.write_text(TARGET_BOOK, encoding="utf-8")
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "bic")
+    run = store.create_run(job, operation="bic", scope="MAT 1:1-2")
+    center = SageControlCenter(
+        sage_root=root,
+        settings_path=root / "ecosystem.yml",
+        io=MenuIO(input_func=ScriptedInput(answers), output=io.StringIO()),
+        skip_setup=True,
+        dry_run_provider=True,
+    )
+    return root, job, run, center, book
+
+
+def _staged_task(run, name: str, operation: str, output: str, text: str) -> Path:
+    """Write one BIC task with its candidate output for the TARGET question."""
+    task = run.root / "tasks" / name
+    (task / "output").mkdir(parents=True)
+    (task / "output" / output).write_text(text, encoding="utf-8")
+    path = task / "task-manifest.json"
+    path.write_text(
+        json.dumps({"task_id": name, "operation": operation, "scope": "MAT 1:1-2",
+                    "expected_references": ["MAT 1:1", "MAT 1:2"]}) + "\n",
+        encoding="utf-8",
+    )
+    return path
+
+
+def test_target_text_replaced_lists_only_verses_whose_text_would_change(make_workspace) -> None:
+    """Identical text changes nothing; a changed verse is listed; an unmergeable candidate is unknown."""
+    from sage.bic_output import target_text_replaced
+
+    root, job, _run, _center, _book = _bic_target_run(make_workspace, [])
+    target = load_ecosystem(root / "ecosystem.yml").project(job.output_project)
+    same = "\\c 1\n\\v 1 Alpha beta.\n\\v 2 Gamma delta.\n"
+    changed = "\\c 1\n\\v 1 Alpha beta.\n\\v 2 Gamma epsilon.\n"
+    assert target_text_replaced(target, "MAT 1:1-2", same) == []
+    assert target_text_replaced(target, "MAT 1:1-2", changed) == ["MAT 1:2"]
+    assert target_text_replaced(target, "MAT 1:1-2", "no verses here") is None
+
+
+def test_identical_rewrite_and_self_check_commit_without_the_question(make_workspace, monkeypatch) -> None:
+    """A replacement Run committing the text TARGET already holds is never asked about it."""
+    _root, job, run, center, _book = _bic_target_run(make_workspace, [])
+    same = "\\c 1\n\\v 1 Alpha beta.\n\\v 2 Gamma delta.\n"
+    rewrite = _staged_task(run, "rewrite-1", "rewrite", "rewrite.usfm", same)
+    check = _staged_task(run, "check-1", "self_check", "self-check.usfm", same)
+    calls: list[list[str]] = []
+    monkeypatch.setattr(center, "controller", lambda _job, arguments: calls.append(arguments) or {"status": "COMMITTED"})
+
+    assert center._confirm_target_replacement(job, run, rewrite) is True
+    center._submit_task(job, run, check)
+
+    assert [row[:2] for row in calls] == [["task", "submit"]]
+    assert "already has different text" not in center.io.output.getvalue()
+    assert not (run.root / "target-replacement-confirmed.json").exists()
+
+
+def test_self_check_that_changes_target_text_asks_before_the_commit(make_workspace, monkeypatch) -> None:
+    """An unchanged REWRITE defers the question; a SELF-CHECK that changes text asks, and a decline seals it."""
+    _root, job, run, center, book = _bic_target_run(make_workspace, ["n", ""])
+    rewrite = _staged_task(run, "rewrite-1", "rewrite", "rewrite.usfm", "\\c 1\n\\v 1 Alpha beta.\n\\v 2 Gamma delta.\n")
+    check = _staged_task(run, "check-1", "self_check", "self-check.usfm", "\\c 1\n\\v 1 Alpha beta.\n\\v 2 Gamma epsilon.\n")
+    calls: list[list[str]] = []
+    monkeypatch.setattr(center, "controller", lambda _job, arguments: calls.append(arguments) or {"status": "COMMITTED"})
+
+    assert center._confirm_target_replacement(job, run, rewrite) is True
+    center._submit_task(job, run, check)
+
+    assert calls == []
+    output = " ".join(center.io.output.getvalue().split())
+    assert "already has different text in 1 verse(s) of MAT 1:1-2: MAT 1:2" in output
+    assert book.read_text(encoding="utf-8") == TARGET_BOOK
+    assert center._task_state(check)[0] == "NOT_ASSESSED"
+    # The decline holds for the rest of the Run: later scopes are declined without a second question.
+    other = _staged_task(run, "rewrite-2", "rewrite", "rewrite.usfm", "\\c 1\n\\v 1 Omega.\n\\v 2 Gamma delta.\n")
+    assert center._confirm_target_replacement(job, run, other) is False
+    assert center.io.output.getvalue().count("already has different text") == 1

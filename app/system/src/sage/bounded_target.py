@@ -674,6 +674,11 @@ def _replaced_existing_text(before_text: str, after_text: str, scope_value: str)
     ]
 
 
+def replaced_existing_text(before_text: str, after_text: str, scope_value: str) -> list[str]:
+    """Return the in-scope verses whose existing TARGET text would differ after a commit."""
+    return _replaced_existing_text(before_text, after_text, scope_value)
+
+
 def history_root(job_root: Path) -> Path:
     """Return the BIC Job-owned bounded TARGET history directory."""
     return job_root / "target-history"

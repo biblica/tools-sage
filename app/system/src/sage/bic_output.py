@@ -307,3 +307,24 @@ def existing_target_text(project: ProjectSpec, scope_value: str | None = None) -
         if references:
             found[book] = references
     return found
+
+
+def target_text_replaced(project: ProjectSpec, scope_value: str, candidate_text: str) -> list[str] | None:
+    """Return the in-scope TARGET verses whose existing text the candidate would change.
+
+    An empty list means committing the candidate leaves every verse that already has text exactly as it
+    is (for example a replacement Run committing the same text again). None means SAGE cannot tell
+    (unreadable book, or a candidate whose verse shape does not merge), so the caller asks as before.
+    """
+    from .bounded_target import merge_bounded_usfm, replaced_existing_text
+
+    book = parse_scope(scope_value).book
+    path = discover_book_ids(project.path).get(book)
+    if path is None:
+        return []
+    try:
+        before = path.read_text(encoding="utf-8")
+        after = merge_bounded_usfm(before, candidate_text, scope_value)
+    except (OSError, UnicodeDecodeError, ValidationError):
+        return None
+    return replaced_existing_text(before, after, scope_value)
