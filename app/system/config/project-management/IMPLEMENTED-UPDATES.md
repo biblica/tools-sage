@@ -9,6 +9,25 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-006 — BIC asks about existing TARGET text only when a commit would change it
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (follow-up to IMP-20261204-005; PO decisions 2026-12-04: (1) NCA batch
+  identity stays bound to the sealed WIP book hash, no change; (2) skip the existing-TARGET question when
+  the text is identical)
+- **Implemented:** the existing-TARGET question is asked only when committing would change a verse that
+  already has text in a Paratext TARGET, and it lists those verses (`bic_output.target_text_replaced`,
+  `bounded_target.replaced_existing_text`). Before SELF-CHECK the REWRITE candidate is checked; when it
+  changes nothing, the question is deferred to the SELF-CHECK commit (`_confirm_target_commit` in
+  `_submit_task`), which checks the final text. Identical text, e.g. a replacement Run committing the same
+  rewrite again, commits without the question. A decline at the commit seals the SELF-CHECK
+  `NOT_ASSESSED` (TARGET untouched); a decline holds for the rest of the Run
+  (`target-replacement-declined.json`). When SAGE cannot tell (unmergeable candidate), every in-scope
+  verse with text is listed, as before.
+- **Verification:** 3 tests in `tests/test_unit_reuse.py`; existing question tests updated for the new
+  wording. Full suite 2652 passed, 2 skipped.
+
 ### IMP-20261204-005 — P1 Proceed for BIC and NCA; per-phase replay (stop policy step 5, part)
 
 - **Version:** `0.02b1`
