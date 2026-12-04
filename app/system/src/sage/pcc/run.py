@@ -363,3 +363,66 @@ def execute_pcc_run(store: Any, config: EcosystemConfig, job: Any, run: Any) -> 
             result_reason="PCC_TERMS_NOTES" if terms else "PCC_CHECK_NOTES",
         )
     return summary
+
+
+TERMINATED_REPORT = "PCC-{run_id}-TERMINATED.md"
+
+
+def _rows(path: Path) -> int:
+    """Number of records in one JSON Lines output, 0 when it was never written."""
+    if not path.is_file():
+        return 0
+    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+
+
+def write_terminated_report(config: EcosystemConfig, job: Any, run: Any, *, record: dict[str, Any],
+                            language: str = "en") -> Path:
+    """Write the partial report of a terminated PCC Run (Run stop policy step 3, PO 2026-12-03).
+
+    PCC makes no model call and has no work units: one pass reads the scope, locates its terms and, for a
+    check, compares them with the WIP. The report states where the Run stopped and why, what it finished
+    (terms located, findings computed) and that the rest of the scope was not assessed; the scope is
+    recorded ``NOT_ASSESSED`` with code ``RUN_TERMINATED``. A terminated Run's outputs are never used as a
+    terms list or a check result, and the Job's last ``PCC-CHECK.md`` is left as it was.
+    """
+    from ..exception_reports import exceptions_for_run, render_exceptions_section
+
+    snapshot = load_run_snapshot(run.root)
+    operation, scope = snapshot["operation"], snapshot["scope"]
+    output = run.root / "validation" / OUTPUT_DIRECTORY
+    expressions, occurrences = _rows(output / "expressions.jsonl"), _rows(output / "occurrences.jsonl")
+    findings = _rows(output / "findings.jsonl") if operation == "check" else 0
+    located = (output / "expressions.jsonl").is_file()
+    if operation == "check" and (output / "findings.jsonl").is_file():
+        done = (f"The terms of {scope} were located ({expressions} expression(s), {occurrences} occurrence(s)) and "
+                f"compared with the WIP ({findings} finding(s)), but the check's reports were not written.")
+        missing = "The consistency result of this Run is not published; start a new check Run for it."
+    elif located:
+        done = f"The terms of {scope} were located ({expressions} expression(s), {occurrences} occurrence(s))."
+        missing = ("Consistency with the WIP was not checked." if operation == "check"
+                   else "The Run did not finish, so its terms are not offered as the Job's terms list.")
+    else:
+        done = "Nothing was assessed before the Run stopped."
+        missing = ("Neither the terms nor their consistency with the WIP were assessed." if operation == "check"
+                   else "The terms of the scope were not located.")
+    code = str(record.get("code") or "RUN_TERMINATED")
+    decided = "the Operator chose Terminate Run" if record.get("decided_by") == "OPERATOR" else \
+        "no Operator was present to answer, so SAGE terminated the Run"
+    if not any(row.get("code") == "RUN_TERMINATED" for row in exceptions_for_run(run.root)):
+        record_exception(run.root, ExceptionRecord(
+            tool="pcc", code="RUN_TERMINATED", message=f"Run terminated at {code}: {done} {missing}",
+            effect=NOT_ASSESSED, run_id=run.run_id, job_id=job.job_id, coordinates=(scope,),
+            stage=str(getattr(run, "current_stage", "") or "") or None))
+    target = snapshot.get("target") or {}
+    lines = [f"# PCC partial report: {job.job_id}", "",
+             f"Run {run.run_id} · {'consistency check' if operation == 'check' else 'terms list'} · scope {scope} · "
+             f"SOURCE {snapshot['source']['project_id']}" + (f" · WIP {target['project_id']}" if target else ""), "",
+             f"- This Run was terminated at `{code}` ({decided}): {record.get('message') or 'no cause recorded'}",
+             f"- Finished: {done}", f"- Not assessed: {missing}"]
+    if record.get("open_question"):
+        lines.append(f"- Open question for the Operator: {record['open_question']}.")
+    lines += ["", *render_exceptions_section(exceptions_for_run(run.root), language=language)]
+    path = Path(config.reports_root) / job.job_id / TERMINATED_REPORT.format(run_id=run.run_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
+    return path

@@ -4446,8 +4446,10 @@ class SageControlCenter:
                 self._close_terminated(project, self.store.load_run(project, run.run_id))
                 return
             if project.tool == "pcc":
-                # PCC does not yet report unfinished work unit by unit (step 3 of the stop plan).
-                self._close_terminated(project, run)
+                # PCC has no units and makes no model call: its partial report says what was finished.
+                from .pcc_menu import publish_terminated as _publish_pcc_terminated
+                _publish_pcc_terminated(self, project, run)
+                self._close_terminated(project, self.store.load_run(project, run.run_id))
                 return
             # Report the remaining units NOT_ASSESSED and publish the partial report.
             self.continue_run(project, run)

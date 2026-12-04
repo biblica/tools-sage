@@ -819,6 +819,25 @@ def continue_run(center, job, run):
     return run
 
 
+def publish_terminated(center, job, run) -> bool:
+    """After Terminate Run, write PCC's partial report; return whether it was written.
+
+    PCC makes no model call, so nothing is run again: the report states where the Run stopped and what
+    it finished, and the scope is reported not assessed. A failure leaves the exception report only.
+    """
+    from sage.pcc.run import write_terminated_report
+    from sage.exception_reports import termination_record
+
+    try:
+        path = write_terminated_report(load_ecosystem(job.runtime_settings_path), job, run,
+                                       record=termination_record(run.root) or {}, language=center.localizer.language)
+    except (SageError, OSError, ValueError, KeyError) as exc:
+        center.io.write(f"The PCC partial report could not be written ({getattr(exc, 'code', type(exc).__name__)}).")
+        return False
+    center.io.write(f"Partial PCC report: {path}")
+    return True
+
+
 def _start(center, job, operation: str) -> None:
     """Create and drive one Run, reporting content problems instead of crashing the menu."""
     try:

@@ -202,3 +202,61 @@ def test_reference_lists_export_and_import_a_shared_package(make_workspace) -> N
     reference_lists_menu(_center(root, ["12", str(package), "a"], output))
     assert "syn-list-0123abcd v1: imported" in output.getvalue()
     assert store.versions("syn-list-0123abcd") == [1]
+
+
+def _sealed_run(center, operation: str, bindings: dict):
+    """Create a PCC Job and one sealed Run over MAT 1."""
+    from sage.pcc.run import run_initializer
+    from sage.registry import load_ecosystem
+
+    job = center.store.create_job(tool="pcc", job_id="", display_name="PCC", bindings=bindings,
+                                  defaults=pcc_default_settings("en"))
+    config = load_ecosystem(center.store.ensure_runtime_files(job))
+    run = center.store.create_run(job, operation=operation, scope="MAT 1",
+                                  initialize_run=run_initializer(config, job, operation=operation, scope="MAT 1"))
+    return config, job, run
+
+
+def test_terminate_writes_the_pcc_partial_report_when_nothing_was_assessed(make_workspace) -> None:
+    """Stop policy: Terminate at a stale input writes a partial report; the whole scope is not assessed."""
+    from sage.exception_reports import exceptions_for_run
+
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    output = io.StringIO()
+    center = _center(root, ["1"], output)
+    config, job, run = _sealed_run(center, "terms", {"source": "usNIVv2"})
+    source = config.project("usNIVv2").path / "41MAT.SFM"
+    source.write_text(source.read_text(encoding="utf-8") + "\\v 9 Added later.\n", encoding="utf-8")
+
+    center.continue_run(job, run)
+
+    report = config.reports_root / job.job_id / f"PCC-{run.run_id}-TERMINATED.md"
+    text = report.read_text(encoding="utf-8")
+    assert "terminated at `PCC_RUN_INPUT_STALE`" in text and "the Operator chose Terminate Run" in text
+    assert "Nothing was assessed" in text and "The terms of the scope were not located." in text
+    rows = [row for row in exceptions_for_run(run.root) if row["code"] == "RUN_TERMINATED"]
+    assert len(rows) == 1 and rows[0]["coordinates"] == ["MAT 1"]
+    assert center.store.load_run(job, run.run_id).status == "TERMINATED"
+    assert not (config.reports_root / job.job_id / "PCC-CHECK.md").exists()
+
+
+def test_terminated_check_reports_the_terms_it_located(make_workspace, monkeypatch) -> None:
+    """A check that stops after locating the terms says so; consistency is reported not checked."""
+    from sage.errors import ValidationError
+
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    output = io.StringIO()
+    center = _center(root, ["1"], output)
+    config, job, run = _sealed_run(center, "check", {"source": "usNIVv2", "wip": "usWIP"})
+
+    def broken(*_args, **_kwargs):
+        """Fail the comparison stage the way a damaged original-language resource would."""
+        raise ValidationError("OL resources changed", code="PCC_OL_RESOURCES_INTEGRITY")
+
+    monkeypatch.setattr("sage.pcc.run.check_analysis", broken)
+    center.continue_run(job, run)
+
+    text = (config.reports_root / job.job_id / f"PCC-{run.run_id}-TERMINATED.md").read_text(encoding="utf-8")
+    assert "The terms of MAT 1 were located (" in text
+    assert "Consistency with the WIP was not checked." in text
+    assert "Partial PCC report:" in output.getvalue()
