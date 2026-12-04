@@ -9,6 +9,21 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-009 — P4 for NCA: Proceed on a changed contract or route re-seals a replacement Run
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 5, P4 for NCA)
+- **Implemented:** at an `NCA_MODEL_ROUTE_CHANGED` stop (installed SKILL.md, extraction schema or phase
+  contract, or the resolved route, differs from the Run seal) the Operator prompt now offers Proceed: start a
+  replacement Run sealed to the installed contract and the route that resolves now (`menu.RESEAL_ROUTE_CODES`,
+  through the existing P1 restart). Batches whose model input is unchanged are reused; batches made under the
+  old contract or route are extracted again, so no Run mixes contracts. The replacement Run records the switch
+  as a repair naming the Run it replaces. NCA chapter reports now list the Run's repairs (P3 redo, P5, this
+  switch) under "Repairs"; before, Run-level repair notes never reached an NCA report.
+- **Verification:** 1 test in `tests/test_unit_reuse.py`, 1 in `tests/numbers/test_nca_tasks.py`.
+  `tests/numbers`, stop-policy, reuse, menu and report suites: 1088 passed, 2 skipped.
+
 ### IMP-20261204-008 — PCC partial report on Terminate Run (stop policy step 3)
 
 - **Version:** `0.02b1`

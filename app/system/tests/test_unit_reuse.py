@@ -581,3 +581,32 @@ def test_self_check_that_changes_target_text_asks_before_the_commit(make_workspa
     other = _staged_task(run, "rewrite-2", "rewrite", "rewrite.usfm", "\\c 1\n\\v 1 Omega.\n\\v 2 Gamma delta.\n")
     assert center._confirm_target_replacement(job, run, other) is False
     assert center.io.output.getvalue().count("already has different text") == 1
+
+
+def test_operator_proceed_on_a_changed_nca_route_reseals_a_replacement_and_names_the_switch(
+    make_workspace, monkeypatch
+) -> None:
+    """P4 for NCA: Proceed re-seals a replacement Run (reusing unchanged batches) and its report names the switch."""
+    from sage.exception_reports import exceptions_for_run
+    from tests.numbers.test_nca_tasks import _run
+
+    root, _config, job, run = _run(make_workspace, monkeypatch)
+    center = SageControlCenter(
+        sage_root=root,
+        settings_path=root / "ecosystem.yml",
+        io=MenuIO(input_func=ScriptedInput(["1", ""]), output=io.StringIO()),
+        skip_setup=True,
+        dry_run_provider=True,
+    )
+    event = {"reason_code": "NCA_MODEL_ROUTE_CHANGED", "message": "NCA model contract changed after Run creation."}
+
+    _run_after, keep_going = center._decide_at_stop(job, run, event)
+
+    assert keep_going is False
+    replacement = center._replacement_run
+    assert replacement is not None and replacement.run_id != run.run_id
+    assert center.store.load_run(job, run.run_id).status == "ABANDONED"
+    assert reuse_source(replacement.root)["source_run_id"] == run.run_id
+    [note] = [row for row in exceptions_for_run(replacement.root) if row.get("effect") == "CORRECTED"]
+    assert note["code"] == "NCA_MODEL_ROUTE_CHANGED" and run.run_id in note["message"]
+    assert "installed contract" in center.io.output.getvalue()

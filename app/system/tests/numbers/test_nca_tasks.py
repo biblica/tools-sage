@@ -735,3 +735,27 @@ def test_nca_controller_checkpoint_declarations_do_not_expand_model_authority(ma
         'locks/nca-phases.lock', 'locks/nca-phases.lock.guard', 'locks/execution.lock.guard',
         'output/model-evidence.json', 'validation/nca-execution-failure.json'}
     assert not (Path(task['task_manifest_path']).parent / 'validation/nca-phases').exists()
+
+
+def test_run_level_repairs_appear_in_every_nca_chapter_report(
+    make_workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A repair noted on the Run (Run stop policy P3-P5) is listed under Repairs in the chapter reports."""
+    from sage.exception_reports import record_repair
+
+    _root, config, job, run = _run(make_workspace, monkeypatch)
+    created = create_nca_task(config, job_id=job.job_id, run_id=run.run_id, scope_value="MAT 1")
+    path = Path(str(created["task_manifest_path"]))
+    monkeypatch.setattr("sage.numbers.model_tasks.NcaModelTasks", _OfflineTasks)
+    record_repair(run.root, tool="nca", code="NCA_MODEL_ROUTE_CHANGED", message="Re-sealed to the installed contract.",
+                  run_id=run.run_id, job_id=job.job_id, once=False)
+
+    execute_task(config, task_manifest=path)
+    submit_act_task(config, path)
+    finalized = finalize_nca_run(config, job_id=job.job_id, run_id=run.run_id)
+
+    paths = [Path(str(value)) for value in finalized.get("report_paths") or [finalized["report_path"]]]
+    assert paths
+    for report in paths:
+        text = report.read_text(encoding="utf-8")
+        assert "## Repairs" in text and "Re-sealed to the installed contract." in text

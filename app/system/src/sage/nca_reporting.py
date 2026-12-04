@@ -1145,12 +1145,16 @@ def publish_nca_reports(config, job, run, document: Mapping[str, object], *,
     snapshot = dict(job.wip_snapshot or {})
     raw_date = str(snapshot.get("snapshot_date") or "")
     snapshot_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:]}" if len(raw_date) == 8 else raw_date
-    from .exception_reports import termination_record
+    from .exception_reports import exceptions_for_run, termination_record
     termination = termination_record(run.root)
+    # Run-level repairs (Run stop policy P3-P5: a redo, a re-sealed contract or route) apply to every chapter.
+    repairs = [row for row in exceptions_for_run(run.root) if row.get("effect") == "CORRECTED"]
     report_paths: list[str] = []
     note_paths: list[str] = []
     for report in build_chapter_reports(document, primary_language=primary_language,
                                         secondary_language=secondary_language, snapshot_date=snapshot_date):
+        if repairs:
+            report = dict(report, exceptions=[*report.get("exceptions", ()), *repairs])
         if termination is not None:
             report = dict(report, run_terminated=str(termination.get("code") or "RUN_TERMINATED"))
         report_path = chapter_report_path(config.reports_root, job, run, report["book"], report["chapter"])

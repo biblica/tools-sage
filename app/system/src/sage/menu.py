@@ -636,6 +636,9 @@ def _unassessed_competency_tags(assessments: Sequence[dict[str, Any]]) -> list[t
 # graceful terminate() before either escalation path (controller()'s own no-tty retry,
 # or _run_with_status's interactive tty poll loop) forces a kill().
 _CONTROLLER_TERMINATE_GRACE_SECONDS = 5.0
+
+# Run stop policy P4 for a Run that seals its route at creation (NCA): Proceed re-seals a replacement Run.
+RESEAL_ROUTE_CODES = frozenset({"NCA_MODEL_ROUTE_CHANGED"})
 # Marks a controller command that is not handled in process.
 _NOT_IN_PROCESS = object()
 
@@ -4022,6 +4025,17 @@ class SageControlCenter:
                 "which is not qualified for this task (its results are labeled unqualified)",
             ))
             actions[key] = "ACCEPT_ROUTE"
+        if replan and entry.code in RESEAL_ROUTE_CODES:
+            # P4 for NCA (sealed route): the Run is re-sealed to the installed contract and the route that
+            # resolves now; batches keyed to the old contract or route are extracted again.
+            key = str(len(options) + 1)
+            options.append((
+                key,
+                f'Proceed with "{entry.code}": start a replacement Run on the installed contract and current '
+                "model route (batches made under the old contract or route are extracted again; the report "
+                "names the switch)",
+            ))
+            actions[key] = "REPLAN"
         if replan and entry.safe_proceed and entry.proceed == "P1":
             key = str(len(options) + 1)
             options.append((
@@ -4113,6 +4127,21 @@ class SageControlCenter:
                 scope=run.scope,
                 reason=code,
             )
+            if code in RESEAL_ROUTE_CODES:
+                # P4 for NCA: the replacement Run's report names the contract or route switch.
+                record_repair(
+                    replacement.root,
+                    tool=project.tool,
+                    code=code,
+                    message=(
+                        f'Operator chose Proceed with "{code}": {message} This Run replaces Run {run.run_id} and is '
+                        "sealed to the installed contract and the model route that resolves now; batches made "
+                        "under the old contract or route were extracted again."
+                    ),
+                    run_id=replacement.run_id,
+                    job_id=project.job_id,
+                    once=False,
+                )
             self.io.write(
                 f"Run {run.run_id} is kept as ABANDONED. Replacement Run {replacement.run_id} is planned from "
                 "the current inputs; finished units whose input is unchanged are reused."
