@@ -9,6 +9,30 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-004 — P1 Proceed: replacement Run reuses finished units, RTC and STC (stop policy step 5, part)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 5 of the plan in `reviews/RUN-STOPS-20261203.md`; PO decision on P1
+  2026-12-04: a replacement Run planned from the current inputs, not an in-place re-seal)
+- **Implemented:** at a P1 stop (changed inputs, e.g. `ACT_INPUT_STALE`) in an RTC or STC Run the Operator
+  prompt offers Proceed with "[issue]": the Run is kept `ABANDONED` and a replacement Run, planned from the
+  current inputs, is made active and driven at once. A replacement Run, Restart active Run, and a new Run
+  of the same request after a terminated Run record their source in `reuse-source.json` (`unit_reuse.py`).
+  Every execution receipt now carries `model_input_sha256` (prompt and output schema with the Run and task
+  ids taken out). A unit whose fingerprint and route equal those of a finalized unit of the source Run
+  replays that unit's final provider response through the normal parser, language check and
+  materialization, with no model call (`phase_count` 0, `provider_metadata` `{"reused": true}`,
+  `reused_from` in the receipt; schema `unit_reuse` block). Changed, unfinished, conditional-read or
+  tampered units run normally. Catalog P1 wording and the P1 next action updated.
+- **Verification:** `tests/test_unit_reuse.py` (6 tests; reuse proven on two genuinely planned Runs whose
+  prompt hashes differ). Full suite: 2637 passed, 2 skipped, 7 failed: install manifest lacked the two new
+  files, one test docstring, one stop-prompt test whose "keep open" answer moved from 2 to 3 because P1
+  codes now list Proceed first, and a stale `__pycache__`. All fixed; the affected files re-run pass
+  (131 passed) and the clean-tree check passes.
+- **Not done:** P1 for BIC and NCA (their chains keep Terminate or repair-and-Continue); P3-P6; PCC
+  partial report.
+
 ### IMP-20261204-003 — NCA publishes a partial report on Terminate Run (stop policy step 3)
 
 - **Version:** `0.02b1`
