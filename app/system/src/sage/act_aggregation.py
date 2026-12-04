@@ -75,8 +75,11 @@ def _coverage_reconciliation_details(
     return details
 
 
-def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any]) -> dict[str, Any]:
+def _aggregate_stc_plan(
+    config: EcosystemConfig, path: Path, plan: dict[str, Any], cursor: dict[str, str] | None = None
+) -> dict[str, Any]:
     """Aggregate one partitioned STC plan against immutable WIP+PRIMARY-OL lineage."""
+    cursor = {} if cursor is None else cursor
     output_project = str(plan.get("output_project") or "").strip()
     ol_authority = str(plan.get("primary_ol_authority") or "").strip()
     family = str(plan.get("authority_family") or "").strip().upper()
@@ -106,6 +109,7 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
     seen_units: set[str] = set()
     seen_tasks: set[str] = set()
     for unit in plan.get("work_units", []):
+        cursor.clear()
         if not isinstance(unit, dict):
             raise ValidationError("STC aggregate plan contains an invalid work unit", code="STC_WORK_UNIT_PLAN_INVALID")
         unit_id = str(unit.get("unit_id") or "").strip()
@@ -119,6 +123,7 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
         if task_id:
             seen_tasks.add(task_id)
         manifest_path = resolve_persisted_path(config.root, str(unit.get("manifest_path") or ""), "STC work-unit manifest")
+        cursor.update(manifest_path=str(manifest_path), unit_id=unit_id)
         manifest = load_json(manifest_path)
         manifest_planner_version = str(
             manifest.get("stc_planner_version") or LEGACY_STC_PLANNER_VERSION
@@ -186,6 +191,7 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
             "authority_role": "PRIMARY",
         })
         accepted_results.append(normalized)
+    cursor.clear()
     for portion in plan.get("not_assessed_portions") or []:
         # Scope the WIP has no text for: planned out of the work units, reported as not assessed.
         if not isinstance(portion, dict) or not str(portion.get("scope") or "").strip():
@@ -294,8 +300,32 @@ def _aggregate_stc_plan(config: EcosystemConfig, path: Path, plan: dict[str, Any
     return {**result, "aggregate_path": str(aggregate_path)}
 
 
+RECONCILE_MANIFEST_DETAIL = "reconcile_manifest_path"
+
+
 def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, Any]:
-    """Aggregate validated analysis work units with exact plan-level coverage."""
+    """Aggregate validated analysis work units with exact plan-level coverage.
+
+    When one work unit's result does not reconcile with the plan, the error names that unit
+    (``details['reconcile_manifest_path']`` and ``details['unit_id']``) so the Operator can Proceed:
+    the unit is reported NOT_ASSESSED and the report is built from the units that reconcile (Run stop
+    policy P6). Failures that belong to no single unit carry no such detail.
+    """
+    cursor: dict[str, str] = {}
+    try:
+        return _aggregate_act_plan(config, plan_path, cursor)
+    except ValidationError as exc:
+        if cursor.get("manifest_path"):
+            exc.details = {
+                **dict(exc.details or {}),
+                RECONCILE_MANIFEST_DETAIL: cursor["manifest_path"],
+                "unit_id": cursor.get("unit_id") or "",
+            }
+        raise
+
+
+def _aggregate_act_plan(config: EcosystemConfig, plan_path: Path, cursor: dict[str, str]) -> dict[str, Any]:
+    """Aggregate one plan; ``cursor`` names the work unit being reconciled while one is."""
     # Maintenance invariant: aggregate only same-Job/same-Run work with stable WIP/REFERENCE fingerprints.
     path = plan_path.expanduser().resolve()
     try:
@@ -316,7 +346,7 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
     if plan.get("status") != "PARTITIONED":
         raise ValidationError("Only PARTITIONED analysis plans can be aggregated", code="RUN_PLAN_STATE_INVALID")
     if str(plan.get("operation") or "").lower() == "stc":
-        return _aggregate_stc_plan(config, path, plan)
+        return _aggregate_stc_plan(config, path, plan, cursor)
     raw_expected = [str(value) for value in plan.get("expected_references", [])]
     try:
         expected = list(atomic_reference_labels(raw_expected))
@@ -349,6 +379,7 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
     seen_unit_ids: set[str] = set()
     seen_task_ids: set[str] = set()
     for unit in plan.get("work_units", []):
+        cursor.clear()
         unit_id = str(unit.get("unit_id") or "").strip()
         task_id = str(unit.get("task_id") or "").strip()
         if not unit_id or unit_id in seen_unit_ids or (task_id and task_id in seen_task_ids):
@@ -367,6 +398,7 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
         manifest_path = resolve_persisted_path(
             config.root, str(unit.get("manifest_path", "")), "analysis work-unit manifest"
         )
+        cursor.update(manifest_path=str(manifest_path), unit_id=unit_id)
         manifest = load_json(manifest_path)
         unit_ol_request_ids = unit.get("ol_request_ids")
         if not isinstance(unit_ol_request_ids, list):
@@ -589,6 +621,7 @@ def aggregate_act_plan(config: EcosystemConfig, plan_path: Path) -> dict[str, An
             "source_text_issues": unit_source_issues,
             "structural_issues": unit_source_issues,
         })
+    cursor.clear()
     for span in plan.get("not_assessed_spans") or []:
         # A span no work unit can hold within the hard limits: planned out of the units, reported as not assessed.
         if not isinstance(span, dict) or not span.get("references"):

@@ -191,11 +191,17 @@ def resolve_routing_mode(
     root: Path,
     skill_id: str,
     statuses: Sequence[ProviderStatus],
+    *,
+    accept_unqualified: bool = False,
 ) -> SkillRoute:
-    """Resolve automatic routing or enforce the active exact override for one Skill."""
+    """Resolve automatic routing or enforce the active exact override for one Skill.
+
+    ``accept_unqualified`` applies to automatic routing only (Run stop policy P4); an active global
+    override is never replaced by another route.
+    """
     override = load_global_override(root)
     if override is None:
-        return resolve_skill_route(root, skill_id, statuses)
+        return resolve_skill_route(root, skill_id, statuses, accept_unqualified=accept_unqualified)
     selection = override["selection"]
     try:
         route = resolve_specific_skill_route(

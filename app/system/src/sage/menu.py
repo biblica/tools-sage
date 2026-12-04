@@ -36,6 +36,8 @@ from .external_access import READ_ONLY_SCRIPTURE, READ_WRITE_SCRIPTURE, READ_WRI
 from .errors import ConfigurationError, InputRequiredError, OperatorCancelledError, SageError, ValidationError
 from .display_paths import operator_path, operator_text
 from .execution_events import classify_exception, record_exception_event, terminal_heading
+from .skill_routing import UNQUALIFIED_ROUTE_CONSENT_CODES
+from .act_aggregation import RECONCILE_MANIFEST_DETAIL
 from .exception_reports import (
     NOT_ASSESSED,
     apply_unit_failure,
@@ -44,6 +46,9 @@ from .exception_reports import (
     failed_attempts,
     not_assessed_rows,
     record_exception,
+    record_repair,
+    record_route_consent,
+    route_consent,
     unit_failure_action,
     write_not_assessed_result,
     write_run_exception_report,
@@ -55,7 +60,7 @@ from .exception_reports import (
 from .stop_catalog import stop_entry
 from .unit_reuse import REUSE_WORKFLOWS
 from .references import atomic_reference_labels
-from .task_retry import archive_rejected_task_output
+from .task_retry import PROVIDER_RESPONSES_DIRECTORY, archive_rejected_task_output
 from .hashing import sha256_file
 from .grammar import load_grammar_profile, profile_roles_for_job_role
 from .llm_settings import load_llm_settings, local_ai_policy_status, set_work_unit_size, update_llm_selection
@@ -676,6 +681,8 @@ class SageControlCenter:
         self._last_execution_event: dict[str, Any] | None = None
         # Set when the Operator proceeds past changed inputs (P1): continue_run then drives this Run instead.
         self._replacement_run: Run | None = None
+        # True while a Run is re-driven after an automatic repair (stop policy P5); prevents a repair loop.
+        self._auto_repair_active = False
         # State for terminating an actively-running controller subprocess on operator
         # request (Ctrl-C) -- see _request_active_controller_termination().
         self._active_controller_process: subprocess.Popen | None = None
@@ -865,10 +872,17 @@ class SageControlCenter:
         config = load_ecosystem(settings)
         state = read_state(ecosystem_state_path(config.runtime_state_root))
         settings_hash = sha256_file(settings)
+        # The same staleness test task creation applies (act_common): settings AND operator overrides.
+        overrides_hash = (
+            sha256_file(config.operator_overrides_path)
+            if config.operator_overrides_path and config.operator_overrides_path.is_file()
+            else None
+        )
         if (
             not force
             and state.get("state") in {"READY", "READY_WITH_ACTIONS", "READY_WITH_LIMITATIONS"}
             and state.get("settings_sha256") == settings_hash
+            and state.get("operator_overrides_sha256") == overrides_hash
         ):
             return state
         if project.tool in {"saw", "rtc"}:
@@ -3931,6 +3945,9 @@ class SageControlCenter:
                 project, run, event, manifest_path=manifest_path, unit_id=unit_id, stage=stage
             )
         scope = self._saw_task_scope_label(manifest, run)
+        if action == "RETRY" and stop_entry(code).proceed == "P3":
+            # A redo retry must not meet the same invalid output again: archive it first.
+            self._archive_for_redo(manifest_path, code=code, message=str(event["message"]))
         if action == "RETRY":
             self.io.write(f"Work unit {scope}: attempt {attempts} failed ({code}); retrying.")
             return run, True
@@ -3940,12 +3957,33 @@ class SageControlCenter:
         )
         return run, True
 
-    def _stop_choice(self, event: dict[str, Any], *, unit_proceed: bool, replan: bool = False) -> str:
+    @staticmethod
+    def _archive_for_redo(manifest_path: Path, *, code: str, message: str) -> None:
+        """Move a unit's output, receipt and provider responses to ``attempts/`` so the task runs again."""
+        task_root = manifest_path.parent
+        if not any((task_root / "output").rglob("*")) and not (
+            task_root / "validation" / "llm-execution-receipt.json"
+        ).exists() and not (task_root / "validation" / PROVIDER_RESPONSES_DIRECTORY).exists():
+            return  # nothing was written: the redo is a plain re-execution
+        archive_rejected_task_output(manifest_path, reason_code=code, message=message)
+
+    def _stop_choice(
+        self,
+        event: dict[str, Any],
+        *,
+        unit_proceed: bool,
+        replan: bool = False,
+        run_redo: bool = False,
+        accept_route: bool = False,
+    ) -> str:
         """Ask the Operator what happens at a Run stop: PROCEED, REPLAN, TERMINATE, KEEP_OPEN or NO_OPERATOR.
 
-        Proceed is offered only where it is safe and built: skipping one isolated unit (family P2), or,
-        for changed inputs (family P1) in RTC and STC, a replacement Run planned from the current inputs
-        that reuses every finished unit whose model input is unchanged. A code with no safe Proceed (P7)
+        Proceed is offered only where it is safe and built: skipping one isolated unit (family P2), or one
+        unit whose result does not reconcile at aggregation (P6);
+        redoing invalid output (family P3: the unit's output is archived, or for NCA the unusable evidence
+        is set aside and only the batches it affects are redone); or, for changed inputs (family P1), a
+        replacement Run planned from the current inputs that reuses every finished unit whose model input
+        is unchanged. A code with no safe Proceed (P7)
         offers Terminate Run, or keeping the Run open to repair the cause first. With nobody present to
         answer (input closed) the answer is Terminate, never Proceed.
         """
@@ -3956,6 +3994,34 @@ class SageControlCenter:
             key = str(len(options) + 1)
             options.append((key, f'Proceed with "{entry.code}": report this unit NOT_ASSESSED and continue'))
             actions[key] = "PROCEED"
+        if unit_proceed and entry.safe_proceed and entry.proceed == "P6":
+            key = str(len(options) + 1)
+            options.append((
+                key,
+                f'Proceed with "{entry.code}": report this unit NOT_ASSESSED and build the report from the '
+                "units that reconcile",
+            ))
+            actions[key] = "PROCEED"
+        if unit_proceed and entry.safe_proceed and entry.proceed == "P3":
+            key = str(len(options) + 1)
+            options.append((key, f'Proceed with "{entry.code}": archive this unit\'s output and redo the unit'))
+            actions[key] = "REDO"
+        if run_redo and entry.safe_proceed and entry.proceed == "P3":
+            key = str(len(options) + 1)
+            options.append((
+                key,
+                f'Proceed with "{entry.code}": set the unusable evidence aside and redo only the batches it '
+                "affects (intact batches are reused without a model call)",
+            ))
+            actions[key] = "REDO"
+        if accept_route and entry.code in UNQUALIFIED_ROUTE_CONSENT_CODES:
+            key = str(len(options) + 1)
+            options.append((
+                key,
+                f'Proceed with "{entry.code}": run the rest of this Run on the provider\'s default model, '
+                "which is not qualified for this task (its results are labeled unqualified)",
+            ))
+            actions[key] = "ACCEPT_ROUTE"
         if replan and entry.safe_proceed and entry.proceed == "P1":
             key = str(len(options) + 1)
             options.append((
@@ -4007,9 +4073,24 @@ class SageControlCenter:
             )
             self.io.pause()
             return run, False
+        run_redo = project.tool == "nca" and manifest_path is None
         choice = self._stop_choice(
-            event, unit_proceed=manifest_path is not None, replan=project.tool in REUSE_WORKFLOWS
+            event,
+            unit_proceed=manifest_path is not None,
+            replan=project.tool in REUSE_WORKFLOWS,
+            run_redo=run_redo,
+            # NCA seals its route when the Run is created; every other tool resolves it per unit.
+            accept_route=project.tool != "nca" and route_consent(run.root) is None,
         )
+        if choice == "ACCEPT_ROUTE":
+            record_route_consent(
+                run.root, tool=project.tool, code=code, message=message, run_id=run.run_id, job_id=project.job_id
+            )
+            self.io.write(
+                "The rest of this Run uses the provider's default model, which is not qualified for this task; "
+                "its results are labeled unqualified."
+            )
+            return run, True
         if choice == "REPLAN":
             # The old Run is kept as ABANDONED; continue_run drives the replacement once this step returns.
             try:
@@ -4037,6 +4118,24 @@ class SageControlCenter:
                 "the current inputs; finished units whose input is unchanged are reused."
             )
             self._replacement_run = replacement
+            return run, False
+        if choice == "REDO" and manifest_path is not None:
+            # P3: the invalid result is archived (kept as evidence) and the same sealed task runs again.
+            self._archive_for_redo(manifest_path, code=code, message=message)
+            self.io.write(f"The output of this unit was archived; the unit runs again ({code}).")
+            return run, True
+        if choice == "REDO" and run_redo:
+            # P3 for NCA's single task: continue_run drives the redo once this step returns.
+            from .nca_menu import redo_unusable_evidence
+            try:
+                redone = redo_unusable_evidence(self, project, run, code=code, message=message)
+            except SageError as exc:
+                self._record_execution_issue(project, run, exc, pause=False)
+                redone = False
+            if redone:
+                return run, True
+            self.io.write("The unusable evidence could not be set aside; the Run stays open.")
+            self.io.pause()
             return run, False
         if choice == "PROCEED" and manifest_path is not None:
             seal_unit_not_assessed(
@@ -4071,6 +4170,39 @@ class SageControlCenter:
         self.io.write("The Run stays open. Repair the cause, then choose Continue; finished work is kept.")
         self.io.pause()
         return run, False
+
+    _REINITIALIZE_REPAIR_CODES = frozenset({
+        "WORKSPACE_INITIALIZATION_INPUT_REQUIRED",
+        "WORKSPACE_INITIALIZATION_BLOCKED",
+        "WORKFLOW_CONTROLLER_UNAVAILABLE",
+        "USJ_CACHE_UNREADABLE",
+    })
+
+    def _auto_repair(self, project: Job, run: Run, exc: SageError) -> bool:
+        """Run a result-neutral repair for a P5 stop without asking (PO Q2); return whether it succeeded.
+
+        Workspace initialization drift, a missing controller state and an unreadable USJ cache are repaired
+        by re-initializing the workspace (which recompiles the caches). The repair is noted in the Run's
+        report. A failed repair, or a stop met again while re-driving, goes to the Operator as before.
+        """
+        if self._auto_repair_active or stop_entry(exc.code).proceed != "P5":
+            return False
+        if exc.code not in self._REINITIALIZE_REPAIR_CODES:
+            return False
+        try:
+            self.ensure_initialized(project, force=True)
+        except SageError:
+            return False
+        record_repair(
+            run.root,
+            tool=project.tool,
+            code=exc.code,
+            message=f"{exc.message} SAGE re-initialized the workspace and continued the Run.",
+            run_id=run.run_id,
+            job_id=project.job_id,
+        )
+        self.io.write(f"{exc.code}: SAGE re-initialized the workspace and continues the Run.")
+        return True
 
     def _drive_replacement(self, project: Job) -> bool:
         """Continue the replacement Run the Operator chose at a stop; return whether there was one."""
@@ -4277,11 +4409,34 @@ class SageControlCenter:
                 self._record_execution_issue(project, run, exc, pause=False)
                 self._close_terminated(project, run)
                 return
+            if self._auto_repair(project, run, exc):
+                # One bounded re-drive: the same or another repair code next time goes to the Operator.
+                self._auto_repair_active = True
+                try:
+                    self.continue_run(project, run)
+                finally:
+                    self._auto_repair_active = False
+                return
             event = self._record_execution_issue(project, run, exc, pause=False)
-            self._decide_at_stop(project, run, event)
+            reconcile = str((exc.details or {}).get(RECONCILE_MANIFEST_DETAIL) or "")
+            if reconcile and stop_entry(exc.code).proceed == "P6":
+                # P6: aggregation named the one unit whose result does not reconcile.
+                run, keep_going = self._decide_at_stop(
+                    project,
+                    run,
+                    event,
+                    manifest_path=Path(reconcile),
+                    unit_id=str((exc.details or {}).get("unit_id") or "") or None,
+                    stage="AGGREGATE",
+                )
+            else:
+                run, keep_going = self._decide_at_stop(project, run, event)
             if self._drive_replacement(project):
                 return
             if termination_record(run.root) is None:
+                if keep_going:
+                    # The Operator chose a Run-level redo (NCA P3): drive the same Run again.
+                    self.continue_run(project, self.store.load_run(project, run.run_id))
                 return
             if project.tool == "nca":
                 # NCA publishes its partial report from accepted batches without a model call.

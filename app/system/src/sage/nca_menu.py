@@ -11,7 +11,8 @@ from sage.numbers.style import import_style_profile, style_profile_candidates
 
 # Data-integrity violations detected while executing a sealed NCA task stay hard failures; the
 # codes live in the shared INTEGRITY_CODES list of sage.exception_reports.
-from sage.exception_reports import NCA_INTEGRITY_FAILURE_CODES
+from sage.exception_reports import NCA_INTEGRITY_FAILURE_CODES, record_repair
+from sage.stop_catalog import stop_entry
 
 
 def choose_style(center, project) -> str | None:
@@ -180,6 +181,69 @@ def start_run(center, job, *, checks: dict[str, bool] | None = None) -> None:
     center.continue_run(job, run)
 
 
+class _OperatorStopCodes:
+    """Codes that leave the NCA task for the Run stop policy: every stop except provider outages.
+
+    External problems (class b) keep their resumable task-local record; an operator Ctrl-C stays a plain
+    stop. Everything else reaches the Operator prompt (Proceed where built, Terminate Run or keep open).
+    """
+
+    def __contains__(self, code: object) -> bool:
+        """Return whether `code` goes to the Operator rather than being recorded as resumable."""
+        if code == 'CONTROLLER_RUN_TERMINATED':
+            return False
+        return code in NCA_INTEGRITY_FAILURE_CODES or not stop_entry(str(code or '')).is_external
+
+    def __bool__(self) -> bool:
+        """Always truthy, so `_launch_task` consults the membership test."""
+        return True
+
+
+OPERATOR_STOP_CODES = _OperatorStopCodes()
+
+
+def redo_unusable_evidence(center, job, run, *, code: str, message: str) -> bool:
+    """P3 Proceed for NCA (PO 2026-12-04): retire unusable checkpoints and redo only those batches.
+
+    The final output, receipt and staged publication, and every checkpoint that fails its recorded hash
+    or physical validation, move to the task's quarantine folder (kept, never deleted). Continue then
+    replays the intact checkpoints without a model call and extracts the retired batches again. The
+    repair is noted in the Run's report with the batches redone. Returns whether a task was found.
+    """
+    from sage.numbers.replay import PhaseStore
+
+    # The stop handler may hold the Run as it was before the task was created: read it again.
+    run = center.store.load_run(job, run.run_id)
+    numbers_tasks = center._tasks_by_operation(run).get('numbers', [])
+    if not numbers_tasks:
+        return False
+    manifest_path, manifest, _state = numbers_tasks[-1]
+    store = PhaseStore(manifest_path.parent, task_fingerprint=str(manifest['task_fingerprint']))
+    summary = store.quarantine()
+    retired = summary['retired_checkpoints']
+    if summary['ledger_reset']:
+        redone = 'the checkpoint ledger could not be read, so every batch is extracted again'
+        detail = redone
+    elif retired:
+        redone = f'{len(retired)} batch(es) are extracted again'
+        detail = redone + ': ' + '; '.join(', '.join(row['input_ids']) for row in retired)
+    else:
+        redone = 'every checkpoint was intact, so no batch is extracted again'
+        detail = redone
+    record_repair(
+        run.root,
+        tool=job.tool,
+        code=code,
+        message=(f'Operator chose Proceed with "{code}": {message} Unusable evidence was moved to '
+                 f"{summary['quarantine']}; {detail}."),
+        run_id=run.run_id,
+        job_id=job.job_id,
+        once=False,
+    )
+    center.io.write(f'Unusable NCA evidence was set aside ({code}); {redone}.')
+    return True
+
+
 def continue_run(center, job, run):
     """Resume the sealed NCA task through the same governed helpers BIC/RTC/STC use."""
     tasks = center._tasks_by_operation(run)
@@ -220,7 +284,7 @@ def continue_run(center, job, run):
     # shortcut, which would otherwise skip straight to submission and never let a
     # partially-published run finish publishing.
     executed = center._launch_task(
-        job, run, manifest_path, preview=preview, raise_codes=NCA_INTEGRITY_FAILURE_CODES,
+        job, run, manifest_path, preview=preview, raise_codes=OPERATOR_STOP_CODES,
     )
     if executed and center._task_state(manifest_path)[0] == 'OUTPUT_READY':
         run = center._submit_task(job, run, manifest_path)

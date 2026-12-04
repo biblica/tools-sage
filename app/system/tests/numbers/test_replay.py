@@ -917,3 +917,50 @@ def test_publication_temporary_token_has_no_private_length_dependency(phase_stor
         validate_phase=lambda key, value: validator(value), validate_final=validate_final) == output
     retired, = directory.parent.glob('abandoned-publications/*/' + name)
     assert retired.read_bytes() == b'partial or altered write'
+
+
+@pytest.mark.parametrize('damage', ['raw', 'owner', 'hash', 'missing'])
+def test_quarantine_retires_only_unusable_checkpoints(phase_store, phase_key, artifact, validator, damage):
+    """Run stop policy P3 for NCA: a damaged checkpoint leaves the ledger (kept in quarantine); a good one stays."""
+    good_key = replace(phase_key, input_sha256='e' * 64)
+    good = phase_store.commit(good_key, artifact, validate=validator)
+    checkpoint = phase_store.commit(phase_key, artifact, validate=validator)
+    root = phase_store.task_root
+    path = root / 'validation/nca-phases/attempts' / f'{checkpoint}.json'
+    (root / 'output').mkdir(exist_ok=True)
+    (root / 'output/model-evidence.json').write_text('{}')
+    if damage == 'missing':
+        path.unlink()
+    elif damage == 'hash':
+        ledger_path = root / 'validation/nca-phases/ledger.json'
+        ledger = json.loads(ledger_path.read_text())
+        ledger['entries'][phase_key.identity]['artifact_sha256'] = '0' * 64
+        ledger_path.write_text(json.dumps(ledger))
+    else:
+        value = json.loads(path.read_text())
+        if damage == 'raw':
+            value['artifact']['raw_response'] += ' '
+        else:
+            value['task_fingerprint'] = 'b' * 64
+        path.write_text(json.dumps(value))
+    with pytest.raises(ValidationError):
+        phase_store.lookup(phase_key, validate=validator)
+    summary = phase_store.quarantine()
+    assert summary['retired_checkpoints'] == [{'phase': 'EXTRACTION', 'input_ids': list(phase_key.input_ids)}]
+    assert summary['moved'] == ['output/model-evidence.json'] and not summary['ledger_reset']
+    quarantine = root / summary['quarantine']
+    assert (quarantine / 'QUARANTINE.json').is_file() and (quarantine / 'output__model-evidence.json').is_file()
+    assert (quarantine / f'{checkpoint}.json').is_file() == (damage != 'missing')
+    assert phase_store.lookup(phase_key, validate=validator) is None
+    assert phase_store.lookup_checkpoint(good_key, validate=validator)[0] == good
+
+
+def test_quarantine_resets_an_unreadable_ledger(phase_store, phase_key, artifact, validator):
+    """A ledger that cannot be read is kept in quarantine whole; every batch is then extracted again."""
+    phase_store.commit(phase_key, artifact, validate=validator)
+    ledger_path = phase_store.task_root / 'validation/nca-phases/ledger.json'
+    ledger_path.write_text('{not json')
+    summary = phase_store.quarantine()
+    assert summary['ledger_reset'] and not ledger_path.exists()
+    assert (phase_store.task_root / summary['quarantine'] / 'ledger.json').is_file()
+    assert phase_store.lookup(phase_key, validate=validator) is None

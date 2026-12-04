@@ -2081,6 +2081,8 @@ def _resolve_task_route(
     config: EcosystemConfig,
     settings: dict[str, Any],
     skill_id: str,
+    *,
+    accept_unqualified: bool = False,
 ) -> tuple[Any, Any, Any]:
     """Probe connection metadata only and resolve one exact qualified Skill route."""
     provider = str(settings.get("selected_provider") or "").strip().lower()
@@ -2100,7 +2102,7 @@ def _resolve_task_route(
         )
     if provider in GOVERNED_CLI_PROVIDER_IDS:
         cache_provider_catalog(config.root, status)
-    route = resolve_routing_mode(config.root, skill_id, [status])
+    route = resolve_routing_mode(config.root, skill_id, [status], accept_unqualified=accept_unqualified)
     if route.identity.provider != provider:
         raise ValidationError(
             "Resolved route provider differs from the configured provider",
@@ -2127,6 +2129,47 @@ def _validate_provider_response_route(response: Any, route: Any) -> None:
             "Provider response reasoning differs from the sealed Skill route",
             code="LLM_RESPONSE_ROUTE_MISMATCH",
         )
+
+
+def _task_run_root(manifest: Mapping[str, Any], manifest_path: Path) -> Path | None:
+    """Return the Run folder that owns this task, or None for a task outside a Run's ``tasks/``."""
+    task_root = manifest_path.parent.resolve()
+    run_root = task_root.parent.parent
+    if task_root.parent.name != "tasks" or run_root.name != str(manifest.get("run_id") or ""):
+        return None
+    return run_root
+
+
+def _unqualified_route_accepted(manifest: Mapping[str, Any], manifest_path: Path) -> bool:
+    """Return whether the Operator chose Proceed on an unqualified route for this task's Run (P4)."""
+    from .exception_reports import route_consent
+
+    run_root = _task_run_root(manifest, manifest_path)
+    return run_root is not None and route_consent(run_root) is not None
+
+
+def _note_override_fallback(config: EcosystemConfig, manifest: Mapping[str, Any], manifest_path: Path, route: Any) -> None:
+    """Note in the Run (stop policy P5) when the Operator's no-data default was gone and routing fell back."""
+    from .exception_reports import record_repair
+    from .skill_routing import load_provisional_override
+
+    if route.selection_mode != "PROVISIONAL_PROVIDER_DEFAULT" or load_provisional_override(config.root) is None:
+        return
+    task_root = manifest_path.parent.resolve()
+    run_root = task_root.parent.parent
+    if task_root.parent.name != "tasks" or run_root.name != str(manifest.get("run_id") or ""):
+        return
+    record_repair(
+        run_root,
+        tool=str(manifest.get("workflow") or ""),
+        code="PROVISIONAL_OVERRIDE_NOT_AVAILABLE",
+        message=(
+            "The Operator's no-data default model is not available now; units ran on the provider default "
+            f"route ({route.identity.provider} {route.identity.model_id}, {route.identity.reasoning_id}) instead."
+        ),
+        run_id=str(manifest.get("run_id") or "") or None,
+        job_id=str(manifest.get("job_id") or "") or None,
+    )
 
 
 def _reuse_candidate(
@@ -2194,7 +2237,7 @@ def execute_task(
 
     settings = load_llm_settings(config.root)
     executor, provider_status_snapshot, route = _resolve_task_route(
-        config, settings, skill_id
+        config, settings, skill_id, accept_unqualified=_unqualified_route_accepted(manifest, manifest_path)
     )
     route_identity = route.identity
 
@@ -2256,6 +2299,7 @@ def execute_task(
             "Task output directory is not empty; discard/recreate the task or submit existing outputs",
             code="LLM_TASK_OUTPUT_NOT_EMPTY",
         )
+    _note_override_fallback(config, manifest, manifest_path, route)
     # Every provider phase is fingerprinted; a replacement Run replays the phases of an earlier finished unit
     # while its requests stay identical (Run stop policy P1) and calls the provider from the first difference.
     executor = ReusingExecutor(

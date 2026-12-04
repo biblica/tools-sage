@@ -1663,6 +1663,41 @@ def test_task_execution_rejects_known_failed_route_before_prompt(
     assert caught.value.code == "MODEL_QUALIFICATION_FAILED"
 
 
+def test_operator_proceed_on_a_failed_route_runs_on_the_labeled_provisional_route(
+    make_workspace, monkeypatch
+) -> None:
+    """Run stop policy P4 (PO 2026-12-04): after Proceed the unit runs on the provider default, labeled."""
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    manifest = _synthetic_task(root)
+    seed_path = root / "system/config/model-qualification-seeds.json"
+    seeds = json.loads(seed_path.read_text(encoding="utf-8"))
+    seeds["routes"][0]["qualification_status"] = "FAILED"
+    seed_path.write_text(json.dumps(seeds, indent=2) + "\n", encoding="utf-8")
+    requests = []
+
+    class FakeExecutor:
+        """Return one valid response on whatever route the controller sealed."""
+
+        def status(self):
+            """Return capabilities that exactly match the known failed evidence."""
+            return _fake_codex_status()
+
+        def execute(self, request):
+            """Record the request route and return one valid sealed response."""
+            requests.append(request)
+            payload = {"schema_version": "1.0", "task_id": "synthetic-task-1",
+                       "files": {"output/result.txt": "accepted\n"}}
+            return ProviderResponse("codex", request.model, json.dumps(payload), {}, request.reasoning_effort)
+
+    monkeypatch.setattr("sage.llm_tasks.make_executor", lambda provider, settings: FakeExecutor())
+    monkeypatch.setattr("sage.llm_tasks._unqualified_route_accepted", lambda _manifest, _path: True)
+    result = execute_task(load_ecosystem(root / "ecosystem.yml"), task_manifest=manifest)
+    assert len(requests) == 1
+    receipt = json.loads((manifest.parent / "validation/llm-execution-receipt.json").read_text(encoding="utf-8"))
+    assert "PROVISIONAL_UNQUALIFIED" in json.dumps(receipt)
+    assert result["route_id"]
+
+
 def test_task_execution_uses_exact_audited_global_override(make_workspace, monkeypatch) -> None:
     """A qualified advanced override becomes the immutable route on the task receipt."""
     root = make_workspace(configured=True, qualification_status="VALIDATED")

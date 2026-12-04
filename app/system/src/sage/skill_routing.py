@@ -678,14 +678,13 @@ def _provisional_skill_route(
     )
 
     override = load_provisional_override(root)
+    live = None
     if override is not None:
         selection = override["selection"]
+        # Run stop policy P5: an Operator no-data default that is gone falls back to automatic routing
+        # (the receipt's selection mode says so, and the Run notes the repair) instead of stopping.
         live = _live_provisional_candidate(statuses, selection, prohibited_by_provider)
-        if live is None:
-            raise ValidationError(
-                f"Operator no-data default is not currently available for {skill_id}",
-                code="PROVISIONAL_OVERRIDE_NOT_AVAILABLE",
-            )
+    if override is not None and live is not None:
         status, capability, fingerprint = live
         identity = RouteIdentity(
             provider=status.provider,
@@ -772,14 +771,30 @@ def _provisional_skill_route(
     return candidates[0][1]
 
 
+# Run stop policy P4 (PO 2026-12-04): codes an Operator may Proceed past for the rest of one Run. The Run
+# then runs on the provisional route, whose qualification (PROVISIONAL_UNQUALIFIED) labels every receipt.
+UNQUALIFIED_ROUTE_CONSENT_CODES = frozenset({
+    "MODEL_QUALIFICATION_FAILED",
+    "MODEL_QUALIFICATION_UNRELIABLE",
+    "SKILL_ROUTE_EVIDENCE_STALE",
+    "NO_QUALIFIED_SKILL_ROUTE",
+})
+
+
 def resolve_skill_route(
     root: Path,
     skill_id: str,
     statuses: Sequence[ProviderStatus],
     *,
     evidence_repository: QualificationEvidenceRepository | None = None,
+    accept_unqualified: bool = False,
 ) -> SkillRoute:
-    """Resolve current qualification data first, then true no-data Medium fallback."""
+    """Resolve current qualification data first, then true no-data Medium fallback.
+
+    With ``accept_unqualified`` (the Operator chose Proceed on a P4 route stop for this Run), failed,
+    unreliable, stale or non-executable evidence resolves to the provisional route instead of stopping.
+    An unavailable provider or catalog still stops: that is an external problem.
+    """
     state = _candidate_skill_routes(
         root,
         skill_id,
@@ -789,14 +804,21 @@ def resolve_skill_route(
     if state.routes:
         return replace(state.routes[0], qualification="RECOMMENDED")
     if state.exact_but_unavailable or state.adverse_statuses or state.stale_observed or state.catalog_unavailable:
-        _raise_unresolved_skill_route(
-            skill_id,
-            exact_but_unavailable=state.exact_but_unavailable,
-            stale_observed=state.stale_observed,
-            adverse_statuses=state.adverse_statuses,
-            catalog_unavailable=state.catalog_unavailable,
-        )
+        try:
+            _raise_unresolved_skill_route(
+                skill_id,
+                exact_but_unavailable=state.exact_but_unavailable,
+                stale_observed=state.stale_observed,
+                adverse_statuses=state.adverse_statuses,
+                catalog_unavailable=state.catalog_unavailable,
+            )
+        except ValidationError as exc:
+            if not (accept_unqualified and exc.code in UNQUALIFIED_ROUTE_CONSENT_CODES):
+                raise
+            return _provisional_skill_route(root, skill_id, statuses)
     if state.evidence_present:
+        if accept_unqualified:
+            return _provisional_skill_route(root, skill_id, statuses)
         raise ValidationError(
             f"Qualification evidence for {skill_id} is not executable",
             code="NO_QUALIFIED_SKILL_ROUTE",

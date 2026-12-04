@@ -573,9 +573,14 @@ def compile_project(
             structure_policy.effective_sha256,
         )
         try:
-            if cache_path.exists():
-                usj = json.loads(cache_path.read_text(encoding="utf-8"))
-                sage_meta = usj.get("sage", {})
+            try:
+                # A cache that cannot be read is rebuilt from the source (stop policy P5), never fatal.
+                cached = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else None
+            except (OSError, ValueError):
+                cached = None
+            if isinstance(cached, dict):
+                usj = cached
+                sage_meta = usj.get("sage", {}) if isinstance(usj.get("sage"), dict) else {}
                 if (
                     sage_meta.get("source_sha256") != source_hash
                     or sage_meta.get("compiler") != USJ_COMPILER

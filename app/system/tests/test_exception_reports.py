@@ -23,6 +23,7 @@ from sage.exception_reports import (
     render_exceptions_section,
     unit_failure_action,
     write_not_assessed_result,
+    write_run_exception_report,
 )
 from sage.errors import ValidationError
 from sage.jobs import JobStore
@@ -500,6 +501,94 @@ def test_stc_aggregation_reports_a_not_assessed_unit(make_workspace) -> None:
     assert canonical["exceptions"][0]["coordinates"] == ["MAT 1:2"]
     assert "Exceptions — not assessed" in Path(result["canonical_artifacts"]["report"]).read_text(encoding="utf-8")
     assert "Exceptions — not assessed" in Path(result["report_path"]).read_text(encoding="utf-8")
+
+
+def test_p6_aggregation_names_the_unit_that_does_not_reconcile(make_workspace, tmp_path) -> None:
+    """P6: the error names the drifting unit; once it is reported NOT_ASSESSED the rest is published."""
+    from sage.act_aggregation import RECONCILE_MANIFEST_DETAIL
+    from sage.exception_reports import seal_unit_not_assessed
+
+    config, plan_path = _stc_plan(make_workspace(), ("FINALIZED", "FINALIZED"))
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    drifting = Path(plan["work_units"][1]["manifest_path"])
+    normalized_path = drifting.parent / "validation" / "normalized-findings.json"
+    normalized = json.loads(normalized_path.read_text(encoding="utf-8"))
+    normalized["job_id"] = "ANOTHER_JOB"
+    normalized_path.write_text(json.dumps(normalized) + "\n", encoding="utf-8")
+
+    with pytest.raises(ValidationError) as caught:
+        aggregate_act_plan(config, plan_path)
+    assert caught.value.code == "RESULT_COVERAGE_DRIFT"
+    assert caught.value.details[RECONCILE_MANIFEST_DETAIL] == str(drifting)
+    assert caught.value.details["unit_id"] == plan["work_units"][1]["unit_id"]
+
+    seal_unit_not_assessed(
+        tmp_path, drifting, tool="stc", code="RESULT_COVERAGE_DRIFT",
+        message='Operator chose Proceed with "RESULT_COVERAGE_DRIFT"', work_unit=plan["work_units"][1]["unit_id"],
+    )
+    result = aggregate_act_plan(config, plan_path)
+    assert result["status"] == "FINALIZED"
+    assert result["coverage"]["not_assessed_references"] == ["MAT 1:2"]
+
+
+def test_p6_plan_level_failures_name_no_unit(make_workspace) -> None:
+    """A failure that belongs to no single unit (duplicate identity) carries no unit to report."""
+    from sage.act_aggregation import RECONCILE_MANIFEST_DETAIL
+
+    config, plan_path = _stc_plan(make_workspace(), ("FINALIZED", "FINALIZED"))
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan["work_units"][1]["unit_id"] = plan["work_units"][0]["unit_id"]
+    plan_path.write_text(json.dumps(plan) + "\n", encoding="utf-8")
+    with pytest.raises(ValidationError) as caught:
+        aggregate_act_plan(config, plan_path)
+    assert caught.value.code == "DUPLICATE_WORK_UNIT_RESULT"
+    assert RECONCILE_MANIFEST_DETAIL not in caught.value.details
+
+
+def test_p6_proceed_reports_the_unit_and_finishes_the_run(make_workspace, monkeypatch) -> None:
+    """Proceed at an aggregation stop seals the named unit NOT_ASSESSED and drives the same Run again."""
+    from sage.act_aggregation import RECONCILE_MANIFEST_DETAIL
+
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "saw")
+    run = store.create_run(job, operation="stc", scope="MAT 1:1")
+    manifest = run.root / "tasks" / "unit-2" / "task-manifest.json"
+    (manifest.parent / "validation").mkdir(parents=True)
+    manifest.write_text(json.dumps({"task_id": "T-2", "expected_references": ["MAT 1:2"]}) + "\n", encoding="utf-8")
+    center = _center(root, ("1",))
+    drives = []
+
+    def drive(_job, current):
+        """Fail aggregation until the drifting unit is sealed, then close the Run."""
+        drives.append(1)
+        submission = manifest.parent / "validation" / "submission.json"
+        if not submission.is_file():
+            raise ValidationError(
+                "STC work-unit Job/Run identity differs from its plan", code="RESULT_COVERAGE_DRIFT",
+                details={RECONCILE_MANIFEST_DETAIL: str(manifest), "unit_id": "unit-2"},
+            )
+        return store.update_run(current, status="COMPLETE")
+
+    monkeypatch.setattr(center, "_continue_saw", drive)
+    monkeypatch.setattr(center, "ensure_initialized", lambda *_args, **_kwargs: {"state": "READY"})
+    center.continue_run(job, run)
+
+    assert len(drives) == 2
+    assert store.load_run(job, run.run_id).status == "COMPLETE"
+    sealed = json.loads((manifest.parent / "validation" / "submission.json").read_text(encoding="utf-8"))
+    assert sealed["status"] == NOT_ASSESSED and sealed["reason_code"] == "RESULT_COVERAGE_DRIFT"
+
+
+def test_p6_stop_offers_to_report_the_unit_not_assessed(make_workspace) -> None:
+    """At a P6 stop naming one unit, the prompt offers Proceed for that unit; without a unit it does not."""
+    root = make_workspace()
+    center = _center(root, ("3", "2"))
+    event = {"reason_code": "RESULT_COVERAGE_DRIFT", "message": "drift"}
+    assert center._stop_choice(event, unit_proceed=True) == "KEEP_OPEN"
+    assert center._stop_choice(event, unit_proceed=False) == "KEEP_OPEN"
+    output = " ".join(center.io.output.getvalue().split())
+    assert output.count("build the report from the units that reconcile") == 1
 
 
 def test_stc_aggregation_finalizes_when_every_unit_is_not_assessed(make_workspace) -> None:
@@ -1528,3 +1617,176 @@ def test_terminate_at_a_run_boundary_closes_the_run(make_workspace, monkeypatch)
     assert termination_record(run.root)["decided_by"] == "OPERATOR"
     assert len(calls) == 2  # the drive to the partial report tried once more, then closed
     assert store.active_run(job) is None
+
+
+def _flaky_unit(center, manifest, monkeypatch, code: str, failures: int) -> list[int]:
+    """Make the unit write partial output and fail ``failures`` times with ``code``, then seal it."""
+    attempts: list[int] = []
+
+    def action(_job, current, _path):
+        """Leave output behind on a failure, the way an interrupted materialization does."""
+        attempts.append(1)
+        if len(attempts) <= failures:
+            (manifest.parent / "output").mkdir(parents=True, exist_ok=True)
+            (manifest.parent / "output" / "partial.json").write_text("{}", encoding="utf-8")
+            center._last_execution_event = {
+                "reason_code": code,
+                "disposition": "STALE",
+                "message": "Outputs without a matching receipt.",
+                "report_path": "",
+            }
+            return current, False
+        (manifest.parent / "validation").mkdir(parents=True, exist_ok=True)
+        (manifest.parent / "validation" / "submission.json").write_text(
+            json.dumps({"status": "FINALIZED"}) + "\n", encoding="utf-8"
+        )
+        return current, True
+
+    monkeypatch.setattr(center, "_task_action", action)
+    return attempts
+
+
+def test_redo_on_a_p3_stop_archives_the_output_and_runs_the_unit_again(make_workspace, monkeypatch) -> None:
+    """Proceed on EXECUTION_RECEIPT_MISSING archives the partial output; the redo finishes the unit."""
+    center, job, run, manifest, _attempts = _runner(
+        make_workspace, monkeypatch, code="EXECUTION_RECEIPT_MISSING", disposition="STALE", answers=("1",)
+    )
+    attempts = _flaky_unit(center, manifest, monkeypatch, "EXECUTION_RECEIPT_MISSING", failures=1)
+
+    finished = center._continue_saw_plan(job, run)
+
+    assert len(attempts) == 2
+    assert finished.status == "COMPLETE"
+    archived = list((manifest.parent / "attempts").glob("*/output/partial.json"))
+    assert len(archived) == 1
+    output = " ".join(center.io.output.getvalue().split())
+    assert 'archive this unit\'s output and redo the unit' in output
+
+
+def test_automatic_p3_retry_archives_the_output_first(make_workspace, monkeypatch) -> None:
+    """A retried redo code never meets its own invalid output again."""
+    center, job, run, manifest, _attempts = _runner(
+        make_workspace, monkeypatch, code="EXECUTION_RECEIPT_IDENTITY_MISMATCH", disposition="STALE"
+    )
+    attempts = _flaky_unit(center, manifest, monkeypatch, "EXECUTION_RECEIPT_IDENTITY_MISMATCH", failures=1)
+
+    finished = center._continue_saw_plan(job, run)
+
+    assert len(attempts) == 2 and finished.status == "COMPLETE"
+    assert len(list((manifest.parent / "attempts").glob("*/output/partial.json"))) == 1
+
+
+def test_proceed_on_a_failed_route_holds_for_the_rest_of_the_run(make_workspace, monkeypatch) -> None:
+    """P4 (PO 2026-12-04): Proceed records a Run-wide consent, notes it in the report, and the unit runs again."""
+    from sage.exception_reports import route_consent
+    from sage.llm_tasks import _unqualified_route_accepted
+
+    center, job, run, manifest, _attempts = _runner(
+        make_workspace, monkeypatch, code="MODEL_QUALIFICATION_FAILED", disposition="BLOCKED", answers=("1",)
+    )
+    attempts = _flaky_unit(center, manifest, monkeypatch, "MODEL_QUALIFICATION_FAILED", failures=1)
+
+    finished = center._continue_saw_plan(job, run)
+
+    assert len(attempts) == 2 and finished.status == "COMPLETE"
+    assert route_consent(run.root)["code"] == "MODEL_QUALIFICATION_FAILED"
+    sealed = {**json.loads(manifest.read_text(encoding="utf-8")), "run_id": run.run_id}
+    assert _unqualified_route_accepted(sealed, manifest)
+    output = " ".join(center.io.output.getvalue().split())
+    assert "not qualified for this task" in output
+    rows = [row for row in exceptions_for_run(run.root) if row.get("effect") == "CORRECTED"]
+    assert len(rows) == 1 and "PROVISIONAL_UNQUALIFIED" in rows[0]["message"]
+
+
+# --- Run stop policy P5: result-neutral repairs run without asking and are noted in the report -------------
+
+
+def _p5_center(make_workspace, monkeypatch, raises: int, answers: tuple[str, ...] = ()):
+    """Return a center whose RTC Run driver raises initialization drift ``raises`` times, then completes."""
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "saw")
+    run = store.create_run(job, operation="rtc", scope="MAT 1")
+    center = _center(root, answers)
+    calls = {"drive": 0, "init": 0}
+
+    def drive(_job, current):
+        """Fail with drift until the repairs are used up, then close the Run."""
+        calls["drive"] += 1
+        if calls["drive"] <= raises:
+            raise ValidationError("Effective settings changed after initialization", code="WORKSPACE_INITIALIZATION_INPUT_REQUIRED")
+        return store.update_run(current, status="COMPLETE")
+
+    def initialize(_job, *, force=False):
+        """Count forced re-initializations."""
+        calls["init"] += 1 if force else 0
+        return {"state": "READY"}
+
+    monkeypatch.setattr(center, "_continue_saw", drive)
+    monkeypatch.setattr(center, "ensure_initialized", initialize)
+    return center, job, run, calls
+
+
+def test_initialization_drift_is_repaired_without_asking_and_noted(make_workspace, monkeypatch) -> None:
+    """The Run re-initializes, continues, and its report lists the repair."""
+    center, job, run, calls = _p5_center(make_workspace, monkeypatch, raises=1)
+
+    center.continue_run(job, run)
+
+    assert calls == {"drive": 2, "init": 1}
+    assert center.store.load_run(job, run.run_id).status == "COMPLETE"
+    [row] = exceptions_for_run(run.root)
+    assert row["effect"] == "CORRECTED" and row["code"] == "WORKSPACE_INITIALIZATION_INPUT_REQUIRED"
+    report = (run.root / "diagnostics" / "EXCEPTIONS-NOT-ASSESSED.md")
+    write_run_exception_report(run.root)
+    assert "## Repairs" in report.read_text(encoding="utf-8")
+
+
+def test_a_repair_that_does_not_hold_goes_to_the_operator(make_workspace, monkeypatch) -> None:
+    """The same stop met again while re-driving is not repaired twice; the Operator decides."""
+    center, job, run, calls = _p5_center(make_workspace, monkeypatch, raises=2, answers=("2",))
+
+    center.continue_run(job, run)
+
+    assert calls == {"drive": 2, "init": 1}
+    assert center.store.load_run(job, run.run_id).status not in {"COMPLETE", "TERMINATED"}
+    assert "The Run stopped: choose how to continue" in center.io.output.getvalue().replace("RUN", "Run")
+
+
+def test_menu_initialization_check_includes_operator_overrides(make_workspace, monkeypatch) -> None:
+    """A changed operator-overrides file re-initializes, as task creation would demand."""
+    from sage.state import ecosystem_state_path, write_state
+    from sage.hashing import sha256_file
+
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    store = JobStore(root, root / "ecosystem.yml")
+    job = next(item for item in store.bootstrap_default_jobs() if item.tool == "saw")
+    center = _center(root)
+    settings = store.ensure_runtime_files(job)
+    config = load_ecosystem(settings)
+    write_state(ecosystem_state_path(config.runtime_state_root), {
+        "state": "READY", "settings_sha256": sha256_file(settings), "operator_overrides_sha256": "0" * 64,
+    })
+    calls: list[list[str]] = []
+    monkeypatch.setattr(center, "controller", lambda _job, arguments: calls.append(arguments) or {"state": "READY"})
+
+    center.ensure_initialized(job)
+
+    assert calls == [["workspace", "initialize"]]
+
+
+def test_unreadable_usj_cache_is_rebuilt_from_the_source(make_workspace) -> None:
+    """A corrupt cache file is recompiled instead of failing the project."""
+    from sage.scripture import compile_project
+
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    config = load_ecosystem(root / "ecosystem.yml")
+    project = config.project("usWIP")
+    first = compile_project(config, project)
+    cache = Path(first["files"][0]["cache"])
+    cache.write_text("{not json", encoding="utf-8")
+
+    second = compile_project(config, project)
+
+    assert second["status"] == first["status"]
+    assert json.loads(cache.read_text(encoding="utf-8"))["sage"]["book_code"]

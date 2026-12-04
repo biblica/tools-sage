@@ -162,6 +162,8 @@ _CATALOGUE: dict[str, dict[str, str]] = {
         "report.consolidation": "Consolidation",
         "report.exceptions_not_assessed": "Exceptions — not assessed",
         "report.exceptions_not_assessed_note": "SAGE could not assess these coordinates, so no finding or clearance is claimed for them. Every other coordinate was assessed normally.",
+        "report.automatic_repairs": "Repairs",
+        "report.automatic_repairs_note": "SAGE repaired these conditions and continued the Run. Automatic repairs change no result; where the Operator chose Proceed, the entry says so and names the work that was redone.",
         "label.stage": "Stage",
         "label.coverage": "Coverage",
         "label.action_level": "Action level",

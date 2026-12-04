@@ -403,3 +403,70 @@ def test_terminate_falls_back_to_the_exception_report_when_publication_fails():
     error = ValidationError('route unknown', code='NCA_TERMINATED_ROUTE_UNKNOWN')
     center, run, _calls, issues = _terminated_center(['OUTPUT_READY'], submit_error=error)
     assert publish_terminated(center, job, run) is False and issues == ['NCA_TERMINATED_ROUTE_UNKNOWN']
+
+
+def test_operator_redo_retires_a_corrupt_checkpoint_and_redoes_only_its_batch(make_workspace, monkeypatch):
+    """Stop policy P3 for NCA (PO 2026-12-04): Proceed sets the damaged checkpoint aside and re-extracts it."""
+    from pathlib import Path
+    import shutil
+    from sage.cli import build_parser
+    from sage.exception_reports import exceptions_for_run
+    from sage.nca import create_nca_task, execute_nca_task
+    from .test_nca_tasks import _run, _OfflineTasks, _EmptyTransport
+
+    calls = []
+
+    class Counting(_EmptyTransport):
+        """Count every physical extraction request."""
+
+        def execute(self, request):
+            """Record the batch, then answer like the offline transport."""
+            calls.append(json.loads(request.prompt)['input']['batch_id'])
+            return super().execute(request)
+
+    class Tasks(_OfflineTasks):
+        """Offline tasks whose transport counts calls."""
+
+        def __init__(self, *args, **kwargs):
+            """Open the offline tasks with the counting transport."""
+            super().__init__(*args, **kwargs)
+            self._executor = Counting()
+
+    root, config, job, run = _run(make_workspace, monkeypatch)
+    monkeypatch.setattr('sage.numbers.model_tasks.NcaModelTasks', Tasks)
+    task = create_nca_task(config, job_id=job.job_id, run_id=run.run_id, scope_value=run.scope)
+    manifest = Path(task['task_manifest_path'])
+    execute_nca_task(config, manifest)
+    first = len(calls)
+    assert first >= 1
+    # The final output was lost before submission and one accepted checkpoint was damaged.
+    for relative in ('output/model-evidence.json', 'validation/llm-execution-receipt.json'):
+        (manifest.parent / relative).unlink()
+    shutil.rmtree(manifest.parent / 'validation/nca-phases/publication', ignore_errors=True)
+    attempts = sorted((manifest.parent / 'validation/nca-phases/attempts').glob('*.json'))
+    damaged = json.loads(attempts[0].read_text())
+    damaged['artifact']['raw_response'] += ' '
+    attempts[0].write_text(json.dumps(damaged))
+
+    center, displayed = _center(root, '1')
+    center.dry_run_provider = False
+    results = []
+    monkeypatch.setattr('sage.cli._print_json', results.append)
+    monkeypatch.setattr(center, 'ensure_initialized', lambda *_args, **_kwargs: None)
+
+    def controller(_job, arguments):
+        """Run the real CLI handlers in-process."""
+        args = build_parser().parse_args(['--settings', str(root / 'ecosystem.yml'), '--json', *arguments])
+        assert args.handler(args) == 0
+        return results[-1]
+
+    center.controller = controller
+    center.continue_run(job, run)
+    text = ' '.join(displayed.getvalue().split())
+    assert 'NCA_PHASE_CHECKPOINT_INVALID' in text and 'set the unusable evidence aside' in text
+    assert len(calls) == first + 1
+    assert center.store.load_run(job, run.run_id).status == 'COMPLETE'
+    repairs = [row for row in exceptions_for_run(run.root) if row.get('effect') == 'CORRECTED']
+    assert len(repairs) == 1 and '1 batch(es) are extracted again' in repairs[0]['message']
+    quarantine = list((manifest.parent / 'validation/nca-phases/quarantine').glob('*/QUARANTINE.json'))
+    assert len(quarantine) == 1

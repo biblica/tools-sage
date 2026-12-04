@@ -519,6 +519,63 @@ class PhaseStore:
         _require(result is not None, 'Final validator returned no accepted evidence')
         return result
 
+    def quarantine(self) -> dict[str, object]:
+        """Retire unusable evidence so the task can be redone (Run stop policy P3, PO 2026-12-04).
+
+        Under the ledger lock: the final output, receipt and staged publication move to
+        ``validation/nca-phases/quarantine/<id>/`` (re-execution republishes them from checkpoints without a
+        model call); every accepted ledger entry whose attempt file is missing, differs from its recorded
+        hash or fails physical validation is removed from the ledger and its file moved there too, so only
+        those batches are extracted again. A ledger that cannot be read at all is quarantined whole. Nothing
+        is deleted. Returns what was retired.
+        """
+        with self._lock():
+            identity = uuid4().hex
+            destination = self._path(f'{_PHASE_ROOT}/quarantine/{identity}')
+            destination.mkdir(parents=True, exist_ok=False)
+            moved: list[str] = []
+            for relative in (_OUTPUT, _RECEIPT, _PHASE_ROOT + '/publication'):
+                source = self._path(relative)
+                if source.exists():
+                    target = destination / relative.replace('/', '__')
+                    os.replace(source, target)
+                    moved.append(relative)
+            retired: list[dict[str, object]] = []
+            ledger_reset = False
+            ledger_path = self._path(_PHASE_ROOT + '/ledger.json')
+            try:
+                ledger = self._ledger()
+            except ValidationError:
+                if ledger_path.exists():
+                    os.replace(ledger_path, destination / 'ledger.json')
+                ledger_reset = True
+                ledger = None
+            if ledger is not None:
+                for digest, row in list(ledger['entries'].items()):
+                    key = PhaseKey.from_dict(row['key'])
+                    relative = f"{_PHASE_ROOT}/attempts/{row['attempt_id']}.json"
+                    try:
+                        value = _object(self._read(relative),
+                                        {'schema_version', 'task_fingerprint', 'key', 'attempt_id', 'status', 'artifact'})
+                        _require(value['schema_version'] == _VERSION and value['task_fingerprint'] == self.task_fingerprint
+                                 and value['key'] == key.to_dict() and value['attempt_id'] == row['attempt_id']
+                                 and value['status'] == 'CANDIDATE'
+                                 and _digest(_canonical(value)) == row['artifact_sha256'],
+                                 'Accepted attempt differs from its ledger row')
+                        _validate_physical(key, value['artifact'])
+                    except ValidationError:
+                        del ledger['entries'][digest]
+                        attempt = self._path(relative)
+                        if attempt.exists():
+                            os.replace(attempt, destination / f"{row['attempt_id']}.json")
+                        retired.append({'phase': key.phase, 'input_ids': list(key.input_ids)})
+                if retired:
+                    atomic_write_json(ledger_path, ledger)
+            summary = {'quarantine': destination.relative_to(self.task_root).as_posix(), 'moved': moved,
+                       'retired_checkpoints': retired, 'ledger_reset': ledger_reset}
+            atomic_write_json(destination / 'QUARANTINE.json', summary)
+            return summary
+
     def _retire_uncommitted_publication(self) -> None:
         """Retain orphan payloads as diagnostics after fresh final validation under the ledger lock."""
         _require(not any(self._path(path).exists() for path in (_OUTPUT, _RECEIPT)),

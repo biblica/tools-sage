@@ -1610,10 +1610,10 @@
   "LLM_RESPONSE_ROUTE_MISMATCH": {
    "class": "c",
    "retry": false,
-   "proceed": "P4",
+   "proceed": "P3",
    "who_fixes": "OPERATOR",
    "cause": "Provider answered with a different provider/model/effort, or provider identity differs from configuration",
-   "proceed_means": "accept the response under the actual model (or redo the batch) and record the per-batch route deviation in the report",
+   "proceed_means": "Redo the call on the sealed route (the substituted response is archived, never accepted).",
    "modules": [
     "NCA",
     "SHARED",
@@ -1623,7 +1623,8 @@
     65,
     145,
     188
-   ]
+   ],
+   "decision_note": "PO 2026-12-04: P3 redo on the sealed route, never accept the substituted model's answer"
   },
   "LLM_SAW_WORK_UNIT_LAYOUT_INVALID": {
    "class": "c",

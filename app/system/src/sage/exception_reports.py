@@ -309,16 +309,17 @@ def not_assessed_rows(records: Iterable[Mapping[str, Any]]) -> list[dict[str, An
 
 
 def render_exceptions_section(records: Iterable[Mapping[str, Any]], *, language: str = "en") -> list[str]:
-    """Render the shared "Exceptions — not assessed" Markdown section, or nothing when there are none."""
+    """Render the shared "Exceptions — not assessed" section and any automatic repairs, or nothing."""
+    records = [dict(row) for row in records]
     rows = not_assessed_rows(records)
-    if not rows:
-        return []
-    lines = [
-        f"## {catalogue_text(language, 'report.exceptions_not_assessed')}",
-        "",
-        catalogue_text(language, "report.exceptions_not_assessed_note"),
-        "",
-    ]
+    lines: list[str] = []
+    if rows:
+        lines.extend([
+            f"## {catalogue_text(language, 'report.exceptions_not_assessed')}",
+            "",
+            catalogue_text(language, "report.exceptions_not_assessed_note"),
+            "",
+        ])
     for row in rows:
         coordinates = ", ".join(str(value) for value in row.get("coordinates") or []) or str(row.get("work_unit") or "")
         lines.extend(
@@ -333,7 +334,34 @@ def render_exceptions_section(records: Iterable[Mapping[str, Any]], *, language:
         if row.get("evidence_path"):
             lines.append(f"- Evidence: `{row['evidence_path']}`")
         lines.append("")
+    repairs = [row for row in records if row.get("effect") == "CORRECTED"]
+    if repairs:
+        # Run stop policy P5: result-neutral repairs run without asking and are noted here (PO Q2).
+        lines.extend([
+            f"## {catalogue_text(language, 'report.automatic_repairs')}",
+            "",
+            catalogue_text(language, "report.automatic_repairs_note"),
+            "",
+        ])
+        lines.extend(f"- `{row.get('code', '')}`: {row.get('message', '')}" for row in repairs)
+        lines.append("")
     return lines
+
+
+def record_repair(
+    run_root: Path, *, tool: str, code: str, message: str, run_id: str | None = None, job_id: str | None = None,
+    stage: str | None = None, once: bool = True,
+) -> dict[str, Any] | None:
+    """Record one repair (effect ``CORRECTED``); automatic ones once per Run and code (None when already noted).
+
+    An Operator-chosen redo passes ``once=False``: each redo is its own entry.
+    """
+    if once and any(row.get("effect") == "CORRECTED" and row.get("code") == code for row in exceptions_for_run(run_root)):
+        return None
+    return record_exception(run_root, ExceptionRecord(
+        tool=tool, code=code, message=message, effect="CORRECTED", run_id=run_id, job_id=job_id, stage=stage,
+        severity="INFORMATION",
+    ))
 
 
 def apply_unit_failure(
@@ -390,6 +418,55 @@ def apply_unit_failure(
 
 
 # ---------- Operator decisions at a Run stop (TODO-20261203-001 step 4) ----------
+
+ROUTE_CONSENT_FILE = "UNQUALIFIED-ROUTE-ACCEPTED.json"
+
+
+def route_consent(run_root: Path) -> dict[str, Any] | None:
+    """Return the Operator's P4 decision to run this Run on an unqualified route, or None."""
+    path = run_root / "diagnostics" / ROUTE_CONSENT_FILE
+    if not path.is_file():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None  # an unreadable consent is no consent: the next unit asks again
+    return dict(value) if isinstance(value, dict) else None
+
+
+def record_route_consent(
+    run_root: Path, *, tool: str, code: str, message: str, run_id: str | None = None, job_id: str | None = None,
+) -> dict[str, Any]:
+    """Record Proceed on an unqualified route (P4, PO 2026-12-04): it holds for the rest of this Run only.
+
+    Every later unit of the Run runs on the provisional route; its receipt names the route and its
+    qualification PROVISIONAL_UNQUALIFIED, and the Run's report says the Operator chose it.
+    """
+    existing = route_consent(run_root)
+    if existing is not None:
+        return existing
+    value = {
+        "schema_version": "1.0",
+        "code": str(code or "SAGE_ERROR").strip().upper(),
+        "message": _scrub(str(message)),
+        "decided_by": "OPERATOR",
+        "accepted_utc": utc_now(),
+    }
+    atomic_write_json(run_root / "diagnostics" / ROUTE_CONSENT_FILE, value)
+    record_repair(
+        run_root,
+        tool=tool,
+        code=value["code"],
+        message=(
+            f'Operator chose Proceed with "{value["code"]}": {value["message"]} From here on this Run uses the '
+            "provisional route, which is not qualified for this task; every unit it ran is labeled "
+            "PROVISIONAL_UNQUALIFIED in its receipt."
+        ),
+        run_id=run_id,
+        job_id=job_id,
+    )
+    return value
+
 
 TERMINATION_FILE = "RUN-TERMINATED.json"
 TERMINATED_STATUS = "TERMINATED"

@@ -581,6 +581,10 @@ def test_resolver_blocks_known_adverse_evidence_instead_of_using_provisional(
         routing.resolve_skill_route(root, "rtc", [_status("codex", capability)])
 
     assert caught.value.code == reason_code
+    # Run stop policy P4: after the Operator's Proceed the Run uses the provisional route, labeled as such.
+    accepted = routing.resolve_skill_route(root, "rtc", [_status("codex", capability)], accept_unqualified=True)
+    assert accepted.qualification == "PROVISIONAL_UNQUALIFIED"
+    assert accepted.selection_mode == "PROVISIONAL_PROVIDER_DEFAULT"
 
 
 def test_resolver_uses_medium_without_a_release_state_gate(
@@ -894,3 +898,23 @@ def test_qualified_evidence_at_administrative_only_reasoning_neither_routes_nor_
 
     assert route.qualification == "PROVISIONAL_UNQUALIFIED"
     assert route.identity.reasoning_id == "medium"
+
+
+def test_unavailable_operator_default_falls_back_to_automatic_routing(
+    package_root: Path,
+    tmp_path: Path,
+) -> None:
+    """Run stop policy P5: a pinned no-data default that is gone routes on the provider default, not a stop."""
+    routing = _routing_module()
+    root, _skill_sha256, _suite_sha256 = _route_workspace(package_root, tmp_path, "rtc")
+    routing.set_provisional_override(
+        root,
+        selection={"provider": "codex", "model_id": "gpt-5.6-sol", "reasoning_id": "high"},
+        statuses=[_status("codex", _capability())],
+    )
+
+    route = routing.resolve_skill_route(root, "rtc", [_status("codex", _capability(efforts=("low", "medium")))])
+
+    assert route.selection_mode == "PROVISIONAL_PROVIDER_DEFAULT"
+    assert route.identity.reasoning_id == "medium"
+    assert routing.load_provisional_override(root) is not None
