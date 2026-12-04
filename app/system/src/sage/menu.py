@@ -639,6 +639,8 @@ _CONTROLLER_TERMINATE_GRACE_SECONDS = 5.0
 
 # Run stop policy P4 for a Run that seals its route at creation (NCA): Proceed re-seals a replacement Run.
 RESEAL_ROUTE_CODES = frozenset({"NCA_MODEL_ROUTE_CHANGED"})
+# Run stop policy P6 for NCA publication: Proceed completes the Run without the chapters that did not publish.
+PARTIAL_PUBLICATION_CODES = frozenset({"NCA_CHAPTER_REPORT_UNPUBLISHED"})
 # Marks a controller command that is not handled in process.
 _NOT_IN_PROCESS = object()
 
@@ -4017,6 +4019,14 @@ class SageControlCenter:
                 "affects (intact batches are reused without a model call)",
             ))
             actions[key] = "REDO"
+        if run_redo and entry.code in PARTIAL_PUBLICATION_CODES:
+            key = str(len(options) + 1)
+            options.append((
+                key,
+                f'Proceed with "{entry.code}": complete the Run with the chapter reports that were published '
+                "(the others are listed in the Job summary)",
+            ))
+            actions[key] = "ACCEPT_PARTIAL"
         if accept_route and entry.code in UNQUALIFIED_ROUTE_CONSENT_CODES:
             key = str(len(options) + 1)
             model = (
@@ -4156,6 +4166,22 @@ class SageControlCenter:
             )
             self._replacement_run = replacement
             return run, False
+        if choice == "ACCEPT_PARTIAL":
+            # P6 for NCA publication: the decision is noted on the Run; finalization then completes it.
+            record_repair(
+                run.root,
+                tool=project.tool,
+                code=code,
+                message=(
+                    f'Operator chose Proceed with "{code}": {message} The Run is complete without those '
+                    "chapter reports; they are listed in the Job summary."
+                ),
+                run_id=run.run_id,
+                job_id=project.job_id,
+                once=False,
+            )
+            self.io.write("The Run completes with the chapter reports that were published.")
+            return run, True
         if choice == "REDO" and manifest_path is not None:
             # P3: the invalid result is archived (kept as evidence) and the same sealed task runs again.
             self._archive_for_redo(manifest_path, code=code, message=message)

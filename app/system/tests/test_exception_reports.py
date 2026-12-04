@@ -1801,3 +1801,14 @@ def test_unreadable_usj_cache_is_rebuilt_from_the_source(make_workspace) -> None
 
     assert second["status"] == first["status"]
     assert json.loads(cache.read_text(encoding="utf-8"))["sage"]["book_code"]
+
+
+def test_unpublished_nca_chapter_stop_offers_to_complete_without_it(make_workspace) -> None:
+    """P6 for NCA publication: Proceed completes the Run without the unpublished chapters (NCA Run-level only)."""
+    root = make_workspace()
+    center = _center(root, ("1", "1"))
+    event = {"reason_code": "NCA_CHAPTER_REPORT_UNPUBLISHED", "message": "MAT 1 did not render"}
+    assert center._stop_choice(event, unit_proceed=False, run_redo=True) == "ACCEPT_PARTIAL"
+    assert center._stop_choice(event, unit_proceed=False, run_redo=False) == "TERMINATE"
+    output = " ".join(center.io.output.getvalue().replace("│", " ").replace("║", " ").split())
+    assert output.lower().count("complete the run with the chapter reports that were published") == 1

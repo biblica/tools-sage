@@ -181,8 +181,14 @@ def write_job_summary(
     job: Job,
     *,
     report_paths: Sequence[Path] = (),
+    unpublished: Sequence[Mapping[str, str]] = (),
+    run_id: str | None = None,
 ) -> Path:
-    """Refresh the Job-level report index from every published chapter report."""
+    """Refresh the Job-level report index from every published chapter report.
+
+    ``unpublished`` lists chapters of the latest Run whose report could not be published (scope, code,
+    cause; Run stop policy P6), so the Operator sees the gap next to the reports that exist.
+    """
     job_report_root = reports_root / job.job_id
     job_report_root.mkdir(parents=True, exist_ok=True)
     known = {
@@ -208,6 +214,16 @@ def write_job_summary(
         for path in sorted(known):
             relative = path.relative_to(job_report_root.resolve())
             lines.append(f"- [{path.name}]({relative.as_posix()})")
+    if unpublished:
+        lines.extend([
+            "",
+            f"## Chapter reports not published{f' (Run {run_id})' if run_id else ''}",
+            "",
+            "These chapters were checked, but their report could not be written. This is a SAGE fault, not a "
+            "problem in the project text: export diagnostics (Recovery and diagnostics) for the SAGE developers.",
+            "",
+        ])
+        lines.extend(f"- {row['scope']}: {row['cause']} (`{row['code']}`)" for row in unpublished)
     summary = job_report_root / "JOB-SUMMARY.md"
     atomic_write_text(summary, "\n".join(lines).rstrip() + "\n")
     return summary

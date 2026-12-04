@@ -2141,6 +2141,21 @@
     53
    ]
   },
+  "NCA_CHAPTER_REPORT_UNPUBLISHED": {
+   "class": "c",
+   "retry": false,
+   "proceed": "P6",
+   "who_fixes": "DEVELOPER",
+   "cause": "One or more NCA chapter reports could not be rendered or written; every other chapter report is published.",
+   "proceed_means": "complete the Run with the published chapter reports; the unpublished chapters stay listed with their cause in the Job summary and the Run exception report",
+   "modules": [
+    "NCA"
+   ],
+   "inventory_rows": [
+    77
+   ],
+   "decision_note": "TODO-20261203-001 step 5: P6 for NCA rendering (publish what renders)"
+  },
   "NCA_CHECK_POLICY_ALL_OFF": {
    "class": "n",
    "retry": false,

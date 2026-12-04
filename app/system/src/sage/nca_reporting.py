@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from .errors import ValidationError
+from .errors import SageError, ValidationError
 from .human_output import catalogue_text
 from .numbers.results import NCA_CAPABILITY_LIMITATION
 
@@ -731,8 +731,13 @@ def build_chapter_reports(
     primary_language: str,
     secondary_language: str | None,
     snapshot_date: str = "",
+    failures: list[dict[str, str]] | None = None,
 ) -> list[dict[str, object]]:
-    """Split one canonical NCA result into per-chapter Operator report documents."""
+    """Split one canonical NCA result into per-chapter Operator report documents.
+
+    With ``failures`` given, a chapter whose report cannot be built is left out and described there
+    (scope, code, cause) instead of stopping the others (Run stop policy P6).
+    """
     text = _localization_function(language=primary_language, localize=None) if primary_language in _CATALOG_LANGUAGES \
         else (lambda key: _ENGLISH[key])
     groups = [group for group in document.get("groups", ()) if isinstance(group, Mapping)]
@@ -753,93 +758,127 @@ def build_chapter_reports(
             chapters[key]["findings"].append(finding)
     reports = []
     for (book, chapter_number), chapter in sorted(chapters.items(), key=lambda item: _coordinate(f"{item[0][0]} {item[0][1]}:0")):
-        family = _ol_family(book)
-        outcomes = [str((group.get("comparison") or {}).get("outcome")) for group in chapter["groups"]]
-        findings = []
-        for finding in sorted(chapter["findings"], key=lambda row: (_coordinate((row.get("target_references") or ["ZZZ 0:0"])[0]), row["finding_id"])):
-            group = by_id[finding["work_unit_id"]]
-            issue, action = _finding_text(finding, group, text)
-            context = (group.get("comparison") or {}).get("review_context") or {}
-            findings.append({
-                "finding_id": finding["finding_id"],
-                "target_reference": ", ".join(finding.get("target_references") or ()),
-                "western_reference": ", ".join(finding.get("western_references") or ()),
-                "category": finding.get("category", "ACCURACY"),
-                "action_level": finding.get("severity", "REVIEW"),
-                "kind": finding.get("kind", "VALUE_DIFFERENCE"),
-                "evidence_ids": ["WIP", f"ORIGINAL_LANGUAGE_{'GREEK' if family == 'GRK' else 'HEBREW'}", "BSB", "NIV"],
-                "wip_values": list(finding.get("wip_values") or ()),
-                "expected_values": list(finding.get("expected_values") or ()),
-                "authority": (group.get("comparison") or {}).get("authority", "OL"),
-                "issue": issue,
-                "required_action": action,
-                "evidence": {
-                    "wip_text": str((group.get("evidence") or {}).get("wip_text") or ""),
-                    "ol_text": str(context.get("ol_text") or ""),
-                    "bsb_text": str(context.get("bsb_text") or ""),
-                    "niv_values": [str(value) for value in context.get("niv_values") or ()],
-                },
-                "apparatus": list(context.get("apparatus") or ()),
-                **({"execution_route": route} if route else {}),
-            })
-        advisories = [
-            {"reference": ", ".join(group.get("target_references") or group.get("western_references") or ()),
-             "code": ",".join(group.get("limitations") or ()) or "NOT_ASSESSED"}
-            for group in chapter["groups"]
-            if (group.get("comparison") or {}).get("outcome") == "NOT_ASSESSED"
-        ]
-        exceptions = [
-            {"effect": "NOT_ASSESSED", "tool": "nca", "stage": "NCA", "severity": "WARNING", "attempts": 0,
-             "work_unit": group.get("unit_id"),
-             "code": ",".join(group.get("limitations") or ()) or "NOT_ASSESSED",
-             "coordinates": list(group.get("target_references") or group.get("western_references") or ()),
-             "message": "NCA could not compare these numbers, so none were checked."}
-            for group in chapter["groups"]
-            if (group.get("comparison") or {}).get("outcome") == "NOT_ASSESSED"
-        ]
-        versification = [
-            {"reference": ", ".join(group.get("western_references") or ()),
-             "code": ",".join(group.get("limitations") or ())}
-            for group in chapter["groups"]
-            if set(group.get("limitations") or ()) & {"REGISTERED_ABSENCE", "COVERED_BY_WIP_GROUP"}
-        ]
-        listed = {finding.get("work_unit_id") for finding in chapter["findings"]}
-        no_issue = [", ".join(group.get("target_references") or group.get("western_references") or ())
-                    for group in chapter["groups"]
-                    if (group.get("comparison") or {}).get("outcome") == "PASS" and group.get("unit_id") not in listed]
-        not_indexed = [", ".join(group.get("target_references") or group.get("western_references") or ())
-                       for group in chapter["groups"] if (group.get("comparison") or {}).get("outcome") == "NOT_INDEXED"]
-        notes = [dict(note, owner=", ".join(group.get("target_references") or group.get("western_references") or ()))
-                 for group in chapter["groups"] for note in group.get("notes") or ()]
-        report = {
-            "workflow": "nca",
-            "operation": "nca",
-            "book": book,
-            "chapter": chapter_number,
-            "scope": f"{book} {chapter_number}",
-            "narrative_language": {"tag": primary_language},
-            "resource_bindings": {"WIP": wip_id, "REFERENCE": "NIV",
-                                  f"ORIGINAL_LANGUAGE_{'GREEK' if family == 'GRK' else 'HEBREW'}": family},
-            "coverage": {
-                "status": "COMPLETE" if not advisories else "PARTIAL",
-                "checked": sum(outcome not in {"NOT_INDEXED", "NOT_ASSESSED"} for outcome in outcomes),
-                "not_indexed": outcomes.count("NOT_INDEXED"),
-            },
-            "authority_header": _authority_lines(document, family=family, snapshot_date=snapshot_date),
-            "findings": findings,
-            "no_issue": no_issue,
-            "not_indexed": not_indexed,
-            "advisories": advisories,
-            "exceptions": exceptions,
-            "versification_advisories": versification,
-            "notes": notes,
-        }
-        if route:
-            report["execution_route"] = route
-        if secondary_language:
-            report["language_authority"] = {"primary_language": primary_language, "secondary_language": secondary_language}
-        reports.append(report)
+        try:
+            reports.append(_chapter_report(
+                book, chapter_number, chapter, by_id=by_id, text=text, route=route, wip_id=wip_id,
+                primary_language=primary_language, secondary_language=secondary_language,
+                snapshot_date=snapshot_date, document=document,
+            ))
+        except (SageError, KeyError, TypeError, ValueError) as exc:
+            # Run stop policy P6: one chapter that does not render never withholds the others.
+            if failures is None:
+                raise
+            failures.append(_chapter_failure(f"{book} {chapter_number}", exc))
     return reports
+
+
+def _chapter_failure(scope: str, exc: BaseException) -> dict[str, str]:
+    """Describe one chapter report that could not be built or written (Run stop policy P6)."""
+    code = getattr(exc, "code", None) or "NCA_CHAPTER_REPORT_UNPUBLISHED"
+    return {"scope": scope, "code": str(code), "cause": str(getattr(exc, "message", None) or exc) or type(exc).__name__}
+
+
+def _chapter_report(
+    book: str,
+    chapter_number: int,
+    chapter: Mapping[str, Any],
+    *,
+    by_id: Mapping[str, Mapping[str, object]],
+    text,
+    route,
+    wip_id: str,
+    primary_language: str,
+    secondary_language: str | None,
+    snapshot_date: str,
+    document: Mapping[str, object],
+) -> dict[str, object]:
+    """Build the Operator report document for one chapter."""
+    family = _ol_family(book)
+    outcomes = [str((group.get("comparison") or {}).get("outcome")) for group in chapter["groups"]]
+    findings = []
+    for finding in sorted(chapter["findings"], key=lambda row: (_coordinate((row.get("target_references") or ["ZZZ 0:0"])[0]), row["finding_id"])):
+        group = by_id[finding["work_unit_id"]]
+        issue, action = _finding_text(finding, group, text)
+        context = (group.get("comparison") or {}).get("review_context") or {}
+        findings.append({
+            "finding_id": finding["finding_id"],
+            "target_reference": ", ".join(finding.get("target_references") or ()),
+            "western_reference": ", ".join(finding.get("western_references") or ()),
+            "category": finding.get("category", "ACCURACY"),
+            "action_level": finding.get("severity", "REVIEW"),
+            "kind": finding.get("kind", "VALUE_DIFFERENCE"),
+            "evidence_ids": ["WIP", f"ORIGINAL_LANGUAGE_{'GREEK' if family == 'GRK' else 'HEBREW'}", "BSB", "NIV"],
+            "wip_values": list(finding.get("wip_values") or ()),
+            "expected_values": list(finding.get("expected_values") or ()),
+            "authority": (group.get("comparison") or {}).get("authority", "OL"),
+            "issue": issue,
+            "required_action": action,
+            "evidence": {
+                "wip_text": str((group.get("evidence") or {}).get("wip_text") or ""),
+                "ol_text": str(context.get("ol_text") or ""),
+                "bsb_text": str(context.get("bsb_text") or ""),
+                "niv_values": [str(value) for value in context.get("niv_values") or ()],
+            },
+            "apparatus": list(context.get("apparatus") or ()),
+            **({"execution_route": route} if route else {}),
+        })
+    advisories = [
+        {"reference": ", ".join(group.get("target_references") or group.get("western_references") or ()),
+         "code": ",".join(group.get("limitations") or ()) or "NOT_ASSESSED"}
+        for group in chapter["groups"]
+        if (group.get("comparison") or {}).get("outcome") == "NOT_ASSESSED"
+    ]
+    exceptions = [
+        {"effect": "NOT_ASSESSED", "tool": "nca", "stage": "NCA", "severity": "WARNING", "attempts": 0,
+         "work_unit": group.get("unit_id"),
+         "code": ",".join(group.get("limitations") or ()) or "NOT_ASSESSED",
+         "coordinates": list(group.get("target_references") or group.get("western_references") or ()),
+         "message": "NCA could not compare these numbers, so none were checked."}
+        for group in chapter["groups"]
+        if (group.get("comparison") or {}).get("outcome") == "NOT_ASSESSED"
+    ]
+    versification = [
+        {"reference": ", ".join(group.get("western_references") or ()),
+         "code": ",".join(group.get("limitations") or ())}
+        for group in chapter["groups"]
+        if set(group.get("limitations") or ()) & {"REGISTERED_ABSENCE", "COVERED_BY_WIP_GROUP"}
+    ]
+    listed = {finding.get("work_unit_id") for finding in chapter["findings"]}
+    no_issue = [", ".join(group.get("target_references") or group.get("western_references") or ())
+                for group in chapter["groups"]
+                if (group.get("comparison") or {}).get("outcome") == "PASS" and group.get("unit_id") not in listed]
+    not_indexed = [", ".join(group.get("target_references") or group.get("western_references") or ())
+                   for group in chapter["groups"] if (group.get("comparison") or {}).get("outcome") == "NOT_INDEXED"]
+    notes = [dict(note, owner=", ".join(group.get("target_references") or group.get("western_references") or ()))
+             for group in chapter["groups"] for note in group.get("notes") or ()]
+    report = {
+        "workflow": "nca",
+        "operation": "nca",
+        "book": book,
+        "chapter": chapter_number,
+        "scope": f"{book} {chapter_number}",
+        "narrative_language": {"tag": primary_language},
+        "resource_bindings": {"WIP": wip_id, "REFERENCE": "NIV",
+                              f"ORIGINAL_LANGUAGE_{'GREEK' if family == 'GRK' else 'HEBREW'}": family},
+        "coverage": {
+            "status": "COMPLETE" if not advisories else "PARTIAL",
+            "checked": sum(outcome not in {"NOT_INDEXED", "NOT_ASSESSED"} for outcome in outcomes),
+            "not_indexed": outcomes.count("NOT_INDEXED"),
+        },
+        "authority_header": _authority_lines(document, family=family, snapshot_date=snapshot_date),
+        "findings": findings,
+        "no_issue": no_issue,
+        "not_indexed": not_indexed,
+        "advisories": advisories,
+        "exceptions": exceptions,
+        "versification_advisories": versification,
+        "notes": notes,
+    }
+    if route:
+        report["execution_route"] = route
+    if secondary_language:
+        report["language_authority"] = {"primary_language": primary_language, "secondary_language": secondary_language}
+    return report
 
 
 def render_nca_action_report(report: Mapping[str, object]) -> str:
@@ -1140,7 +1179,6 @@ def publish_nca_reports(config, job, run, document: Mapping[str, object], *,
     from .act_outputs import render_plain_text_from_markdown
     from .atomic import atomic_write_text
     from .report_authority import chapter_note_path, chapter_report_path, write_job_summary
-    from .report_translation import ensure_secondary_analysis_report_rendering
 
     snapshot = dict(job.wip_snapshot or {})
     raw_date = str(snapshot.get("snapshot_date") or "")
@@ -1151,26 +1189,46 @@ def publish_nca_reports(config, job, run, document: Mapping[str, object], *,
     repairs = [row for row in exceptions_for_run(run.root) if row.get("effect") == "CORRECTED"]
     report_paths: list[str] = []
     note_paths: list[str] = []
-    for report in build_chapter_reports(document, primary_language=primary_language,
-                                        secondary_language=secondary_language, snapshot_date=snapshot_date):
-        if repairs:
-            report = dict(report, exceptions=[*report.get("exceptions", ()), *repairs])
-        if termination is not None:
-            report = dict(report, run_terminated=str(termination.get("code") or "RUN_TERMINATED"))
-        report_path = chapter_report_path(config.reports_root, job, run, report["book"], report["chapter"])
-        note_path = chapter_note_path(config.reports_root, job, run, report["book"], report["chapter"])
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        if secondary_language and report["findings"]:
-            report = ensure_secondary_analysis_report_rendering(config.root, report_path, report)
-        markdown = render_nca_action_report(report)
-        atomic_write_text(report_path, markdown)
-        atomic_write_text(note_path, render_plain_text_from_markdown(markdown))
+    # Run stop policy P6: a chapter that does not render or cannot be written is listed with its cause
+    # (Job summary, Run exception report); every other chapter is still published.
+    unpublished: list[dict[str, str]] = []
+    reports = build_chapter_reports(document, primary_language=primary_language,
+                                    secondary_language=secondary_language, snapshot_date=snapshot_date,
+                                    failures=unpublished)
+    for report in reports:
+        try:
+            if repairs:
+                report = dict(report, exceptions=[*report.get("exceptions", ()), *repairs])
+            if termination is not None:
+                report = dict(report, run_terminated=str(termination.get("code") or "RUN_TERMINATED"))
+            report_path = chapter_report_path(config.reports_root, job, run, report["book"], report["chapter"])
+            note_path = chapter_note_path(config.reports_root, job, run, report["book"], report["chapter"])
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            if secondary_language and report["findings"]:
+                report = _with_secondary_rendering(config.root, report_path, report,
+                                                   primary_language=primary_language,
+                                                   secondary_language=secondary_language)
+            markdown = render_nca_action_report(report)
+            atomic_write_text(report_path, markdown)
+            atomic_write_text(note_path, render_plain_text_from_markdown(markdown))
+        except (SageError, OSError, KeyError, TypeError, ValueError) as exc:
+            unpublished.append(_chapter_failure(str(report.get("scope") or "?"), exc))
+            continue
         report_paths.append(str(report_path))
         note_paths.append(str(note_path))
-    summary_path = write_job_summary(config.reports_root, job, report_paths=[Path(path) for path in report_paths])
+    unpublished.sort(key=lambda row: _coordinate(f"{row['scope']}:0") if row["scope"].count(" ") == 1 else (99, "", 0, 0))
+    _record_unpublished(run, job, unpublished)
+    summary_path = write_job_summary(config.reports_root, job, report_paths=[Path(path) for path in report_paths],
+                                     unpublished=unpublished, run_id=run.run_id)
     style_paths = _publish_number_style(config.reports_root, job, run, document)
     diagnostics_path = run.root / "diagnostics" / "NCA-RUN-DIAGNOSTICS.md"
-    atomic_write_text(diagnostics_path, render_nca_report(document, language="en"))
+    try:
+        diagnostics = render_nca_report(document, language="en")
+    except (SageError, KeyError, TypeError, ValueError) as exc:
+        # The technical diagnostics never withhold the Operator reports.
+        diagnostics = (f"# NCA Run diagnostics\n\nThe diagnostics report could not be rendered "
+                       f"({getattr(exc, 'code', type(exc).__name__)}): {exc}\n")
+    atomic_write_text(diagnostics_path, diagnostics)
     return {
         "report_directory": str(config.reports_root / job.job_id),
         "report_paths": report_paths,
@@ -1178,4 +1236,38 @@ def publish_nca_reports(config, job, run, document: Mapping[str, object], *,
         "job_summary_path": str(summary_path),
         **style_paths,
         "diagnostics_path": str(diagnostics_path),
+        "unpublished_chapters": unpublished,
     }
+
+
+def _with_secondary_rendering(root: Path, report_path: Path, report: dict[str, object], *,
+                              primary_language: str, secondary_language: str) -> dict[str, object]:
+    """Attach the assistive secondary rendering; if even its degraded record fails, publish primary only."""
+    from .report_translation import ensure_secondary_analysis_report_rendering
+    try:
+        return ensure_secondary_analysis_report_rendering(root, report_path, report)
+    except (SageError, OSError, ValueError) as exc:
+        # Run stop policy P6 for report translation: the governed primary report is always published.
+        return dict(report, report_renderings={
+            "schema_version": "1.0", "status": "DEGRADED", "authority": "ASSISTIVE_TRANSLATION_ONLY",
+            "primary_language": primary_language, "secondary_language": secondary_language,
+            "findings": {}, "events": {},
+            "reason_code": getattr(exc, "code", "SECONDARY_REPORT_RENDERING_FAILED"), "diagnostic": str(exc),
+        })
+
+
+def _record_unpublished(run, job, unpublished: Sequence[Mapping[str, str]]) -> None:
+    """Note each unpublished chapter once in the Run's exception report (Run stop policy P6)."""
+    from .exception_reports import ExceptionRecord, exceptions_for_run, record_exception
+    if not unpublished:
+        return
+    noted = {(row.get("code"), tuple(row.get("coordinates") or ()))
+             for row in exceptions_for_run(run.root) if row.get("effect") == "FLAGGED" and row.get("stage") == "REPORT"}
+    for row in unpublished:
+        if (row["code"], (row["scope"],)) in noted:
+            continue
+        record_exception(run.root, ExceptionRecord(
+            tool="nca", code=row["code"], effect="FLAGGED", severity="ERROR", stage="REPORT",
+            run_id=run.run_id, job_id=job.job_id, coordinates=(row["scope"],),
+            message=f"The report for {row['scope']} was not published: {row['cause']}",
+        ))

@@ -584,6 +584,10 @@ def _execute_nca_task_locked(
     }
 
 
+# Run stop policy P6: chapters of a finalized NCA Run whose report could not be published.
+NCA_CHAPTER_REPORT_UNPUBLISHED = "NCA_CHAPTER_REPORT_UNPUBLISHED"
+
+
 def finalize_nca_run(
     config: EcosystemConfig,
     *,
@@ -634,8 +638,24 @@ def finalize_nca_run(
         config, job, run, document,
         primary_language=primary_language, secondary_language=secondary_language,
     )
-    from .exception_reports import termination_record
+    from .exception_reports import exceptions_for_run, termination_record
     terminated = termination_record(run.root) is not None
+    unpublished = list(published_reports.get("unpublished_chapters") or ())
+    accepted = any(
+        row.get("effect") == "CORRECTED" and row.get("code") == NCA_CHAPTER_REPORT_UNPUBLISHED
+        for row in exceptions_for_run(run.root)
+    )
+    if unpublished and not terminated and not accepted:
+        # Run stop policy P6: every chapter that renders is published; the Operator decides whether the
+        # Run completes without the rest (Proceed) or ends as TERMINATED. The Run stays open meanwhile.
+        scopes = ", ".join(row["scope"] for row in unpublished)
+        raise ValidationError(
+            f"The NCA report for {scopes} could not be published ({unpublished[0]['code']}: "
+            f"{unpublished[0]['cause']}); every other chapter report is published.",
+            code=NCA_CHAPTER_REPORT_UNPUBLISHED,
+            affected_scope=scopes,
+            details={"unpublished_chapters": unpublished},
+        )
     if terminated:
         pass  # Terminate Run: the menu closes the Run as TERMINATED after this partial publication.
     elif run.status != "COMPLETE" or run.result != "DONE":

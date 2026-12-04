@@ -9,6 +9,27 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-011 — P6 for NCA rendering and report translation: publish what renders
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 5, P6 for NCA rendering and report translation)
+- **Implemented:** NCA publishes each chapter report on its own (`nca_reporting.publish_nca_reports`,
+  `build_chapter_reports(failures=...)`). A chapter whose report cannot be built, rendered or written is left
+  out, listed with its cause under "Chapter reports not published" in `JOB-SUMMARY.md`
+  (`report_authority.write_job_summary`) and recorded once in the Run's exception report (`FLAGGED`, stage
+  `REPORT`, the chapter as coordinate); every other chapter is published. Finalization then raises the new
+  catalog code `NCA_CHAPTER_REPORT_UNPUBLISHED` (class c, P6) instead of marking the Run COMPLETE. The prompt
+  offers Proceed (the Run completes with the published reports; the decision is noted under Repairs, which
+  finalization reads as consent), Terminate Run (TERMINATED, same reports) or keep open. The technical
+  diagnostics report names its own rendering failure instead of stopping publication, and a secondary
+  (assistive) rendering whose degraded record cannot be written leaves the chapter in the primary language
+  with the translation marked unavailable.
+- **Verification:** 2 tests in `tests/numbers/test_nca_tasks.py`, 1 in `tests/test_exception_reports.py`.
+  Full suite 2675 passed, 2 skipped; the 5 failures of that run were fixed and re-run green (two new test helpers
+  lacked docstrings, which the source audit, package and release-builder tests check; byte-code caches written
+  by the run itself, cleared and re-run with `PYTHONDONTWRITEBYTECODE=1`).
+
 ### IMP-20261204-010 — P4 for an unqualified global override: Proceed runs the override route, labeled
 
 - **Version:** `0.02b1`

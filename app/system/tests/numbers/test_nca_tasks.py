@@ -759,3 +759,77 @@ def test_run_level_repairs_appear_in_every_nca_chapter_report(
     for report in paths:
         text = report.read_text(encoding="utf-8")
         assert "## Repairs" in text and "Re-sealed to the installed contract." in text
+
+
+def test_unpublishable_chapter_report_is_listed_and_the_operator_decides(
+    make_workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P6: a chapter that does not render is listed (Job summary, exception report) and the Run waits.
+
+    The Run is not marked COMPLETE until the Operator chooses Proceed (noted on the Run); a repeated
+    finalization records the chapter once.
+    """
+    from sage.exception_reports import exceptions_for_run, record_repair
+
+    _root, config, job, run = _run(make_workspace, monkeypatch)
+    created = create_nca_task(config, job_id=job.job_id, run_id=run.run_id, scope_value="MAT 1")
+    path = Path(str(created["task_manifest_path"]))
+    monkeypatch.setattr("sage.numbers.model_tasks.NcaModelTasks", _OfflineTasks)
+
+    def broken(_report):
+        """Fail to render every chapter report."""
+        raise ValidationError("Chapter does not render", code="NCA_RESULT_FINDING_INVALID")
+
+    monkeypatch.setattr("sage.nca_reporting.render_nca_action_report", broken)
+    execute_task(config, task_manifest=path)
+    with pytest.raises(ValidationError) as stopped:
+        submit_act_task(config, path)
+    assert stopped.value.code == "NCA_CHAPTER_REPORT_UNPUBLISHED"
+    with pytest.raises(ValidationError):
+        finalize_nca_run(config, job_id=job.job_id, run_id=run.run_id)
+
+    store = JobStore(config.root, config.settings_path)
+    assert store.load_run(job, run.run_id).status != "COMPLETE"
+    summary = (config.reports_root / job.job_id / "JOB-SUMMARY.md").read_text(encoding="utf-8")
+    assert "## Chapter reports not published" in summary
+    assert "MAT 1: Chapter does not render (`NCA_RESULT_FINDING_INVALID`)" in summary
+    flagged = [row for row in exceptions_for_run(run.root) if row.get("stage") == "REPORT"]
+    assert len(flagged) == 1 and flagged[0]["coordinates"] == ["MAT 1"]
+
+    record_repair(run.root, tool="nca", code="NCA_CHAPTER_REPORT_UNPUBLISHED", message="Operator chose Proceed.",
+                  run_id=run.run_id, job_id=job.job_id, once=False)
+    finalized = finalize_nca_run(config, job_id=job.job_id, run_id=run.run_id)
+
+    assert finalized["status"] == "COMPLETE" and finalized["report_paths"] == []
+    assert [row["scope"] for row in finalized["unpublished_chapters"]] == ["MAT 1"]
+    assert store.load_run(job, run.run_id).status == "COMPLETE"
+
+
+def test_failed_secondary_rendering_still_publishes_the_primary_report(
+    make_workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """P6 for report translation: when even the degraded translation record fails, the primary report ships."""
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    config, _style_bytes = _prepare_nca_workspace(root)
+    _route(monkeypatch)
+    job = create_nca_job(config, wip="usWIP", package_id="SYNTHETIC_NCA_REFERENCE_1",
+                         style_selector="fixture-style/1")
+    store = JobStore(config.root, config.settings_path)
+    job = store.revise_job(job, reporting={"primary_language": "en", "secondary_language": "fr"})
+    run = create_nca_run(config, job_id=job.job_id, scope_value="MAT 1")
+    created = create_nca_task(config, job_id=job.job_id, run_id=run.run_id, scope_value="MAT 1")
+    path = Path(str(created["task_manifest_path"]))
+    monkeypatch.setattr("sage.numbers.model_tasks.NcaModelTasks", _OfflineTasks)
+
+    def unwritable(*_args, **_kwargs):
+        """Fail even to write the degraded translation record."""
+        raise OSError("disk full")
+
+    monkeypatch.setattr("sage.report_translation.ensure_secondary_analysis_report_rendering", unwritable)
+    execute_task(config, task_manifest=path)
+    submitted = submit_act_task(config, path)
+
+    assert submitted["status"] == "FINALIZED"
+    assert JobStore(config.root, config.settings_path).load_run(job, run.run_id).status == "COMPLETE"
+    report = Path(str(submitted["report_path"])).read_text(encoding="utf-8")
+    assert report.startswith("# Number Consistency & Accuracy (NCA) — ")
