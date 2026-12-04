@@ -9,6 +9,38 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-007 — P3 redo, P4 unqualified route, P5 automatic repairs, P6 reconcile (stop policy step 5)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (PO decisions 2026-12-04: P4 Proceed uses the provisional route, not the
+  failed one; one P4 Proceed holds for the rest of the Run; `LLM_RESPONSE_ROUTE_MISMATCH` is a P3 redo on
+  the sealed route; `NCA_PHASE_CHECKPOINT_INVALID` Proceed sets corrupt checkpoints aside and redoes only
+  those batches)
+- **Implemented:** P3: Proceed archives the unit's output, receipt and provider responses to `attempts/`
+  and runs the sealed task again (`_archive_for_redo`); an automatic P3 retry archives first. NCA: stops
+  other than provider outages reach the Operator prompt (`nca_menu.OPERATOR_STOP_CODES`); Proceed on a P3
+  code runs `PhaseStore.quarantine()` (output, receipt, staged publication and every checkpoint failing its
+  hash or physical validation move to `validation/nca-phases/quarantine/<id>/`; an unreadable ledger moves
+  whole), notes the batches redone, and continues the same Run. P4: Proceed on
+  `MODEL_QUALIFICATION_FAILED`, `MODEL_QUALIFICATION_UNRELIABLE`, `SKILL_ROUTE_EVIDENCE_STALE` or
+  `NO_QUALIFIED_SKILL_ROUTE` writes `diagnostics/UNQUALIFIED-ROUTE-ACCEPTED.json`; `execute_task` then
+  resolves the provisional route (`resolve_skill_route(accept_unqualified=True)`) for the rest of that Run,
+  receipts carry `PROVISIONAL_UNQUALIFIED`, the report notes the decision. Not for NCA (route sealed at Run
+  creation), not over a global override. P5: workspace initialization drift (the menu's check now includes
+  the Operator overrides hash), missing controller state and an unreadable USJ cache are repaired by
+  re-initializing; a missing Operator no-data default falls back to the provider default. Each repair is
+  noted once under a new "Repairs" report section; a repair that does not hold goes to the Operator.
+  P6: when RTC or STC aggregation rejects one unit's result, the error names it
+  (`details.reconcile_manifest_path`, `act_aggregation.aggregate_act_plan`); Proceed seals that unit
+  `NOT_ASSESSED` and drives the Run again, so the report is built from the units that reconcile. Plan-level
+  failures name no unit and offer no Proceed. `NCA_MODEL_ROUTE_CHANGED` stays P4 (PO Q3), Proceed not built.
+- **Not done:** P4 for NCA, global override and NCA reference packages; P6 for NCA rendering and report
+  translation; PCC partial report.
+- **Verification:** new tests in `tests/test_exception_reports.py`, `tests/numbers/test_replay.py`,
+  `tests/numbers/test_nca_menu.py`, `tests/test_llm_harness.py`, `tests/test_skill_routing_policy.py`.
+  Full suite 2671 passed, 2 skipped.
+
 ### IMP-20261204-006 — BIC asks about existing TARGET text only when a commit would change it
 
 - **Version:** `0.02b1`
