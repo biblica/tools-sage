@@ -9,6 +9,30 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-005 — P1 Proceed for BIC and NCA; per-phase replay (stop policy step 5, part)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 5; PO decision on P1 2026-12-04)
+- **Implemented:** the P1 Proceed choice (replacement Run from the current inputs) now covers BIC and NCA.
+  Unit reuse is per provider phase (`ReusingExecutor`, `unit_reuse.py`): every phase of an RTC, STC or BIC
+  unit is fingerprinted (`phase_model_input_sha256`) and replays the earlier finished unit's response while
+  every request so far is identical, then goes live, so BIC OL micro-checks and language retries are covered;
+  receipts record `reused_phases` and `reused_from`. This replaces the single-response replay of
+  IMP-20261204-004, which skipped units with conditional reads. The fingerprint masks the Run id, every task
+  id of the Run and every sha256 digest: a BIC REWRITE prompt carries the INSPECT task's id and hashes, which
+  differ per Run. BIC source units count as finished when `COMMITTED` or `STAGED_VALIDATED`. NCA:
+  `PhaseSession` imports an accepted checkpoint of the earlier Run's task after this Run's own validator
+  accepts the same payload, contracts and route (`imported_checkpoints` in the metrics); Proceed and Restart
+  go through `restart_nca_run`, which records the reuse source. If the current inputs cannot seal a
+  replacement, the Run stays open with the cause recorded.
+- **Verification:** `tests/test_unit_reuse.py` (11 tests: BIC two-phase replay, BIC live from the changed OL
+  phase, NCA import and no import under a changed contract, NCA menu Proceed); probe on two genuinely planned
+  BIC Runs: REWRITE fingerprints equal, prompt hashes differ. Full suite 2649 passed, 2 skipped.
+- **Not done:** NCA batch identity binds the sealed WIP book hash, so after a WIP edit every batch of that
+  book is extracted again (relaxing it would change NCA's evidence binding: PO decision); BIC asks the
+  existing-TARGET question again when the replacement reaches SELF-CHECK; P3-P6; PCC partial report.
+
 ### IMP-20261204-004 — P1 Proceed: replacement Run reuses finished units, RTC and STC (stop policy step 5, part)
 
 - **Version:** `0.02b1`
