@@ -358,3 +358,32 @@ def test_routing_override_menu_reports_the_reset_in_the_same_words_as_the_status
     assert "No-data default: POLICY DEFAULT" in rendered
     assert "PROVISIONAL_PROVIDER_DEFAULT" not in rendered
     assert service.provisional_override_status()["routing_mode"] == "PROVISIONAL_PROVIDER_DEFAULT"
+
+
+def test_operator_proceed_runs_the_unqualified_override_route_itself_labeled(
+    package_root: Path, tmp_path: Path
+) -> None:
+    """Run stop policy P4: after Proceed the override route runs as PROVISIONAL_UNQUALIFIED, never another route."""
+    override = _override_module()
+    root, status = _qualified_workspace(package_root, tmp_path)
+    route = resolve_skill_route(root, "rtc", [status])
+    selection = {
+        "provider": route.identity.provider,
+        "model_id": route.identity.model_id,
+        "capability_fingerprint": route.identity.capability_fingerprint,
+        "reasoning_id": route.identity.reasoning_id,
+    }
+    override.set_global_override(root, selection=selection, statuses=[status])
+
+    accepted = override.resolve_routing_mode(root, "stc", [status], accept_unqualified=True)
+
+    assert accepted.qualification == "PROVISIONAL_UNQUALIFIED"
+    assert accepted.routing_mode == "GLOBAL_OVERRIDE" and accepted.selection_mode == "USER_OVERRIDE"
+    assert accepted.evidence_sha256 is None and accepted.routing_basis_sha256
+    assert (accepted.identity.provider, accepted.identity.model_id, accepted.identity.reasoning_id) == (
+        selection["provider"], selection["model_id"], selection["reasoning_id"]
+    )
+    assert accepted.identity.skill_id == "stc"
+    with pytest.raises(ValidationError) as caught:
+        override.resolve_routing_mode(root, "stc", [_status(_capability(), ready=False)], accept_unqualified=True)
+    assert caught.value.code == "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL"

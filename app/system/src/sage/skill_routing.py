@@ -778,7 +778,63 @@ UNQUALIFIED_ROUTE_CONSENT_CODES = frozenset({
     "MODEL_QUALIFICATION_UNRELIABLE",
     "SKILL_ROUTE_EVIDENCE_STALE",
     "NO_QUALIFIED_SKILL_ROUTE",
+    # An active global override that is not qualified for the Skill: Proceed runs the Operator's own
+    # override route (never another one), labeled PROVISIONAL_UNQUALIFIED.
+    "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL",
 })
+
+
+def unqualified_selection_route(
+    root: Path,
+    skill_id: str,
+    statuses: Sequence[ProviderStatus],
+    selection: Mapping[str, str],
+    *,
+    routing_mode: str,
+    selection_mode: str,
+) -> SkillRoute | None:
+    """Return the exact selected route, labeled PROVISIONAL_UNQUALIFIED, or None when it is not live.
+
+    Used only after the Operator chose Proceed on a P4 stop (Run stop policy): the selected provider, model,
+    capability fingerprint and reasoning must all still match a live, ready capability, so nothing is
+    substituted for the Operator's choice.
+    """
+    skill_sha256, policy, route_policy = _skill_identity(root, skill_id)
+    provisional = policy["provisional_routing"]
+    live = _live_provisional_candidate(statuses, selection, provisional["prohibited_reasoning_by_provider"])
+    if live is None:
+        return None
+    status, capability, fingerprint = live
+    if fingerprint != selection.get("capability_fingerprint"):
+        return None
+    identity = RouteIdentity(
+        provider=status.provider,
+        model_id=capability.model,
+        capability_fingerprint=fingerprint,
+        reasoning_id=selection["reasoning_id"],
+        skill_id=skill_id,
+        skill_sha256=skill_sha256,
+        suite_id=str(route_policy.get("suite_id") or ""),
+        suite_sha256=str(route_policy.get("suite_sha256") or ""),
+        policy_version=str(policy.get("qualification_policy_version") or ""),
+    )
+    return SkillRoute(
+        identity=identity,
+        availability="AVAILABLE",
+        qualification=str(provisional["no_data_qualification_status"]),
+        routing_mode=routing_mode,
+        evidence_sha256=None,
+        selection_mode=selection_mode,
+        routing_basis_sha256=_canonical_sha256(
+            {
+                "qualification_policy_version": policy["qualification_policy_version"],
+                "provisional_routing": provisional,
+            }
+        ),
+        provider_runtime_version=status.version,
+        model_identity_strength=capability.identity_strength,
+        cost_class=capability.cost_class,
+    )
 
 
 def resolve_skill_route(

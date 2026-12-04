@@ -9,6 +9,21 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-010 — P4 for an unqualified global override: Proceed runs the override route, labeled
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (step 5, P4 for the global override)
+- **Implemented:** `GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL` joins the P4 consent codes. At that stop in an
+  RTC, STC or BIC Run the prompt offers Proceed: the rest of the Run runs on the Operator's own override route
+  (`skill_routing.unqualified_selection_route`): the exact provider, model, capability fingerprint and reasoning
+  must still be live, nothing is substituted, and every receipt is labeled `PROVISIONAL_UNQUALIFIED` with no
+  evidence hash. The consent and its repair note name the global override route. An override whose model is
+  gone or not ready still stops. NCA seals its route at creation and is not offered this Proceed.
+- **Verification:** 1 test in `tests/test_routing_override.py`, 1 in `tests/test_exception_reports.py`.
+  Full suite 2676 passed, 2 skipped, 1 failed (`test_runtime_state_records_python_platform_and_dependency_contract`:
+  this host uses the approved host Python; fails on the unchanged tree too).
+
 ### IMP-20261204-009 — P4 for NCA: Proceed on a changed contract or route re-seals a replacement Run
 
 - **Version:** `0.02b1`

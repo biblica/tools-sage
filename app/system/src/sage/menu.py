@@ -4019,9 +4019,13 @@ class SageControlCenter:
             actions[key] = "REDO"
         if accept_route and entry.code in UNQUALIFIED_ROUTE_CONSENT_CODES:
             key = str(len(options) + 1)
+            model = (
+                "your global override model" if entry.code == "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL"
+                else "the provider's default model"
+            )
             options.append((
                 key,
-                f'Proceed with "{entry.code}": run the rest of this Run on the provider\'s default model, '
+                f'Proceed with "{entry.code}": run the rest of this Run on {model}, '
                 "which is not qualified for this task (its results are labeled unqualified)",
             ))
             actions[key] = "ACCEPT_ROUTE"
@@ -4100,8 +4104,12 @@ class SageControlCenter:
             record_route_consent(
                 run.root, tool=project.tool, code=code, message=message, run_id=run.run_id, job_id=project.job_id
             )
+            model = (
+                "your global override model" if code == "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL"
+                else "the provider's default model"
+            )
             self.io.write(
-                "The rest of this Run uses the provider's default model, which is not qualified for this task; "
+                f"The rest of this Run uses {model}, which is not qualified for this task; "
                 "its results are labeled unqualified."
             )
             return run, True

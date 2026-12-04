@@ -196,8 +196,9 @@ def resolve_routing_mode(
 ) -> SkillRoute:
     """Resolve automatic routing or enforce the active exact override for one Skill.
 
-    ``accept_unqualified`` applies to automatic routing only (Run stop policy P4); an active global
-    override is never replaced by another route.
+    ``accept_unqualified`` (Run stop policy P4): automatic routing falls back to the provisional route; an
+    active global override that is not qualified runs on the override route itself, labeled
+    PROVISIONAL_UNQUALIFIED. An override is never replaced by another route.
     """
     override = load_global_override(root)
     if override is None:
@@ -214,6 +215,15 @@ def resolve_routing_mode(
             reasoning_id=selection["reasoning_id"],
         )
     except ValidationError as exc:
+        if accept_unqualified and exc.code == "NO_QUALIFIED_SKILL_ROUTE":
+            # Run stop policy P4: the Operator chose Proceed; run the override route itself, labeled.
+            from .skill_routing import unqualified_selection_route
+
+            fallback = unqualified_selection_route(
+                root, skill_id, statuses, selection, routing_mode="GLOBAL_OVERRIDE", selection_mode="USER_OVERRIDE"
+            )
+            if fallback is not None:
+                return fallback
         raise ValidationError(
             f"Global override route is not qualified for {skill_id}",
             code="GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL",

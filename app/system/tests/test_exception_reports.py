@@ -1698,6 +1698,17 @@ def test_proceed_on_a_failed_route_holds_for_the_rest_of_the_run(make_workspace,
     assert len(rows) == 1 and "PROVISIONAL_UNQUALIFIED" in rows[0]["message"]
 
 
+
+def test_unqualified_global_override_stop_offers_to_run_the_override_labeled(make_workspace) -> None:
+    """P4 for a global override: Proceed names the Operator's override model; NCA (sealed route) is not offered it."""
+    root = make_workspace()
+    center = _center(root, ("1", "1"))
+    event = {"reason_code": "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL", "message": "not qualified"}
+    assert center._stop_choice(event, unit_proceed=True, accept_route=True) == "ACCEPT_ROUTE"
+    assert center._stop_choice(event, unit_proceed=True, accept_route=False) == "TERMINATE"
+    output = " ".join(center.io.output.getvalue().split())
+    assert output.count("your global override model") == 1
+
 # --- Run stop policy P5: result-neutral repairs run without asking and are noted in the report -------------
 
 

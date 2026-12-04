@@ -459,7 +459,8 @@ def record_route_consent(
         code=value["code"],
         message=(
             f'Operator chose Proceed with "{value["code"]}": {value["message"]} From here on this Run uses the '
-            "provisional route, which is not qualified for this task; every unit it ran is labeled "
+            + ("global override route" if value["code"] == "GLOBAL_OVERRIDE_NOT_QUALIFIED_FOR_SKILL" else "provisional route")
+            + ", which is not qualified for this task; every unit it ran is labeled "
             "PROVISIONAL_UNQUALIFIED in its receipt."
         ),
         run_id=run_id,
