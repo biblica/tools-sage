@@ -9,6 +9,20 @@ Entries `IMP-20260914-001` through `IMP-20261011-001` were logged retrospectivel
 git history on the non-release `0.02a3` branch, where `VERSION` remains `0.02b1`. Their verification
 lines record the suites re-run on 2026-10-13 against `6bce03f`.
 
+### IMP-20261204-008 — PCC partial report on Terminate Run (stop policy step 3)
+
+- **Version:** `0.02b1`
+- **Milestone:** `MS-REVIEW-20261202`
+- **TODO:** `TODO-20261203-001` (last open part of step 3)
+- **Implemented:** Terminate Run on a PCC Run writes `localdata/reports/<job>/PCC-<run>-TERMINATED.md`
+  (`pcc.run.write_terminated_report`, `pcc_menu.publish_terminated`): where the Run stopped and why (Operator
+  decision or no Operator), what it finished (terms located, findings computed but reports not written) and
+  what was not assessed, followed by the Run's exceptions. The scope is recorded `NOT_ASSESSED` with code
+  `RUN_TERMINATED`. Nothing runs again (PCC has no model calls or units). The Job's last `PCC-CHECK.md` is not
+  overwritten, and a terminated Run's terms are not offered as the terms list (only finished Runs are).
+- **Verification:** 2 tests in `tests/pcc/test_pcc_menu.py` (stale input before any work; check stopped
+  after the terms stage). Full suite 2673 passed, 2 skipped.
+
 ### IMP-20261204-007 — P3 redo, P4 unqualified route, P5 automatic repairs, P6 reconcile (stop policy step 5)
 
 - **Version:** `0.02b1`
