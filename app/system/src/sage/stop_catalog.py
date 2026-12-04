@@ -68,8 +68,8 @@ class StopEntry:
             )
         if self.stop_class == "n":
             return "Correct the setup or Job configuration named in the message, then start the Run."
-        # Class (c). Until the Proceed / Terminate Run prompt exists (TODO-20261203-001 step 4) this
-        # names the repairs available today; ``proceed_text`` holds the Proceed wording for that prompt.
+        # Class (c). The Run driver asks Proceed / Terminate Run at the stop; this names the repair for
+        # the record and for a Run continued later. ``proceed_text`` holds the family's Proceed wording.
         if self.who_fixes == "DEVELOPER":
             return (
                 "This is a SAGE fault, not a problem in the project text. Export diagnostics "
@@ -78,7 +78,8 @@ class StopEntry:
         if self.proceed == "P1":
             return (
                 "Inputs changed after this work was prepared. Restore them and continue, or use "
-                "Recovery and diagnostics > Restart active Run to start again from the current inputs."
+                "Recovery and diagnostics > Restart active Run to start again from the current inputs; "
+                "for RTC and STC, finished units whose input is unchanged are reused."
             )
         return "Correct the cause named in the message, then continue the Run; finished work is kept."
 

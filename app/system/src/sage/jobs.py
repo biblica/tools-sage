@@ -35,6 +35,7 @@ from .operator_overrides import load_effective_settings
 from .external_access import READ_ONLY_SCRIPTURE, READ_WRITE_SCRIPTURE, READ_WRITE_TARGET
 from .language_codes import canonical_language_tag
 from .runtime_paths import validate_context_id
+from .unit_reuse import REUSE_WORKFLOWS, write_reuse_source
 from .state import append_event
 from .progress import DEFAULT_JOB_PROGRESS_POLICY, validate_job_progress_policy
 from .storage import StorageError, declare_governed_path, resolve_declared_path, resolve_persisted_path, storage_layout
@@ -2067,8 +2068,13 @@ class JobStore:
         check_type: str | None = None,
         initialize_run: Callable[[Path], None] | None = None,
         replace_active_run_id: str | None = None,
+        reuse_from_run_id: str | None = None,
     ) -> Run:
-        """Create one deterministic Run and make it current for the selected Job."""
+        """Create one deterministic Run and make it current for the selected Job.
+
+        An RTC or STC Run may reuse finished units of an earlier Run (``unit_reuse``): the Run it replaces
+        (``reuse_from_run_id``), or else the newest earlier Run for the same request when that Run was terminated.
+        """
         # Each tool accepts only its own operations; NCA and PCC also require a sealing initializer.
         normalized_operation = operation.strip().lower()
         expected_operation = {"rtc": "rtc", "stc": "stc", "nca": "numbers"}.get(project.tool)
@@ -2129,6 +2135,13 @@ class JobStore:
             else:
                 date = datetime.now(timezone.utc).strftime("%Y%m%d")
                 prefix = f"{project.job_id}-{date}-"
+            reuse_source_run = (
+                (reuse_from_run_id or self._terminated_predecessor(
+                    project, operation=normalized_operation, scope=canonical_scope, focus=focus, check_type=check_type
+                ))
+                if project.tool in REUSE_WORKFLOWS
+                else None
+            )
             run_root = project.root / "runs"
             existing = [path.name for path in run_root.glob(f"{prefix}*") if path.is_dir()]
             sequences: list[int] = []
@@ -2149,6 +2162,12 @@ class JobStore:
                     )
                 for relative in ("tasks", "plans", "diagnostics", "validation"):
                     (root / relative).mkdir(parents=True, exist_ok=True)
+                if reuse_source_run:
+                    write_reuse_source(
+                        root,
+                        source_run_id=reuse_source_run,
+                        reason="REPLACES_RUN" if reuse_from_run_id else "AFTER_TERMINATED_RUN",
+                    )
                 if initialize_run is not None:
                     initialize_run(root)
                 now = _utc_now()
@@ -2190,6 +2209,24 @@ class JobStore:
                 raise
         return self.load_run(project, run_id)
 
+    def _terminated_predecessor(
+        self, project: Job, *, operation: str, scope: str, focus: str | None, check_type: str | None
+    ) -> str | None:
+        """Return the newest earlier Run for the same request when it was terminated, else None."""
+        wanted_focus = focus.strip() if isinstance(focus, str) and focus.strip() else None
+        wanted_check = check_type.strip().upper() if isinstance(check_type, str) and check_type.strip() else None
+        try:
+            for run in self.list_runs(project, include_archived=False):
+                if run.operation != operation or not scripture_scopes_equal(run.scope, scope, workflow=project.tool):
+                    continue
+                if run.focus != wanted_focus or run.check_type != wanted_check:
+                    continue
+                return run.run_id if run.status == "TERMINATED" else None
+        except SageError:
+            # An unreadable earlier Run offers nothing to reuse; the new Run simply runs every unit.
+            return None
+        return None
+
     def restart_bic_scope(self, project: Job, *, scope: str) -> Run:
         """Abandon incomplete BIC analytical Runs for one scope and create a clean replacement."""
         if project.tool != "bic":
@@ -2230,12 +2267,14 @@ class JobStore:
             raise ValidationError(
                 f"Cannot restart a {run.status.lower()} Run; start a new task instead"
             )
+        # The replacement plans from the current inputs and reuses every unit whose model input is unchanged.
         replacement = self.create_run(
             project,
             operation=run.operation,
             scope=run.scope,
             focus=run.focus,
             check_type=run.check_type,
+            reuse_from_run_id=run.run_id,
         )
         self.update_run(run, status="ABANDONED", current_stage="ABANDONED")
         self.set_active_run(project, replacement.run_id)

@@ -53,6 +53,7 @@ from .exception_reports import (
     TERMINATED_STATUS,
 )
 from .stop_catalog import stop_entry
+from .unit_reuse import REUSE_WORKFLOWS
 from .references import atomic_reference_labels
 from .task_retry import archive_rejected_task_output
 from .hashing import sha256_file
@@ -672,6 +673,8 @@ class SageControlCenter:
         # While a plan runner owns retries, a failed attempt records its event instead of pausing.
         self._auto_retry_units = False
         self._last_execution_event: dict[str, Any] | None = None
+        # Set when the Operator proceeds past changed inputs (P1): continue_run then drives this Run instead.
+        self._replacement_run: Run | None = None
         # State for terminating an actively-running controller subprocess on operator
         # request (Ctrl-C) -- see _request_active_controller_termination().
         self._active_controller_process: subprocess.Popen | None = None
@@ -3932,12 +3935,14 @@ class SageControlCenter:
         )
         return run, True
 
-    def _stop_choice(self, event: dict[str, Any], *, unit_proceed: bool) -> str:
-        """Ask the Operator what happens at a Run stop: PROCEED, TERMINATE, KEEP_OPEN or NO_OPERATOR.
+    def _stop_choice(self, event: dict[str, Any], *, unit_proceed: bool, replan: bool = False) -> str:
+        """Ask the Operator what happens at a Run stop: PROCEED, REPLAN, TERMINATE, KEEP_OPEN or NO_OPERATOR.
 
-        Proceed is offered only where it is safe and built: skipping one isolated unit (family P2).
-        A code with no safe Proceed (P7) offers Terminate Run, or keeping the Run open to repair the
-        cause first. With nobody present to answer (input closed) the answer is Terminate, never Proceed.
+        Proceed is offered only where it is safe and built: skipping one isolated unit (family P2), or,
+        for changed inputs (family P1) in RTC and STC, a replacement Run planned from the current inputs
+        that reuses every finished unit whose model input is unchanged. A code with no safe Proceed (P7)
+        offers Terminate Run, or keeping the Run open to repair the cause first. With nobody present to
+        answer (input closed) the answer is Terminate, never Proceed.
         """
         entry = stop_entry(str(event.get("reason_code") or ""))
         options: list[tuple[str, str]] = []
@@ -3946,6 +3951,14 @@ class SageControlCenter:
             key = str(len(options) + 1)
             options.append((key, f'Proceed with "{entry.code}": report this unit NOT_ASSESSED and continue'))
             actions[key] = "PROCEED"
+        if replan and entry.safe_proceed and entry.proceed == "P1":
+            key = str(len(options) + 1)
+            options.append((
+                key,
+                f'Proceed with "{entry.code}": start a replacement Run from the current inputs '
+                "(finished units with unchanged input are reused without a model call)",
+            ))
+            actions[key] = "REPLAN"
         for label, action in (
             ("Terminate Run: keep finished work, report the rest NOT_ASSESSED, publish a partial report", "TERMINATE"),
             ("Keep the Run open and return to the menu (repair the cause, then Continue)", "KEEP_OPEN"),
@@ -3975,8 +3988,9 @@ class SageControlCenter:
         """Apply the Run stop policy to one stop; return the Run and whether the driver keeps going.
 
         External problems (class b) end the step and leave the Run resumable. Every other stop asks the
-        Operator: Proceed (skip this unit), Terminate Run, or keep the Run open. After Terminate the
-        driver keeps going only to report the remaining units NOT_ASSESSED and publish the partial report.
+        Operator: Proceed (skip this unit, or for changed inputs start a replacement Run), Terminate Run,
+        or keep the Run open. After Terminate the driver keeps going only to report the remaining units
+        NOT_ASSESSED and publish the partial report.
         """
         code = str(event.get("reason_code") or "SAGE_ERROR")
         message = str(event.get("message") or "")
@@ -3988,7 +4002,27 @@ class SageControlCenter:
             )
             self.io.pause()
             return run, False
-        choice = self._stop_choice(event, unit_proceed=manifest_path is not None)
+        choice = self._stop_choice(
+            event, unit_proceed=manifest_path is not None, replan=project.tool in REUSE_WORKFLOWS
+        )
+        if choice == "REPLAN":
+            # The old Run is kept as ABANDONED; continue_run drives the replacement once this step returns.
+            replacement = self.store.restart_run(project, run)
+            self.store.record_cue(
+                "RUN_RESTARTED",
+                tool=project.tool,
+                job_id=project.job_id,
+                abandoned_run_id=run.run_id,
+                replacement_run_id=replacement.run_id,
+                scope=run.scope,
+                reason=code,
+            )
+            self.io.write(
+                f"Run {run.run_id} is kept as ABANDONED. Replacement Run {replacement.run_id} is planned from "
+                "the current inputs; finished units whose input is unchanged are reused."
+            )
+            self._replacement_run = replacement
+            return run, False
         if choice == "PROCEED" and manifest_path is not None:
             seal_unit_not_assessed(
                 run.root,
@@ -4022,6 +4056,14 @@ class SageControlCenter:
         self.io.write("The Run stays open. Repair the cause, then choose Continue; finished work is kept.")
         self.io.pause()
         return run, False
+
+    def _drive_replacement(self, project: Job) -> bool:
+        """Continue the replacement Run the Operator chose at a stop; return whether there was one."""
+        replacement, self._replacement_run = self._replacement_run, None
+        if replacement is None:
+            return False
+        self.continue_run(project, replacement)
+        return True
 
     def _seal_terminated_unit(
         self,
@@ -4208,6 +4250,8 @@ class SageControlCenter:
                 # One SAGE session drives a Run at a time; a second session gets a clear lock error.
                 with WorkspaceLock(run.root / "locks" / "run-driver", f"continue {run.run_id}", break_stale=True):
                     run = self._continue_saw(project, run)
+            if self._drive_replacement(project):
+                return
             if run.status in RUN_CLOSED_STATUSES:
                 self.store.set_active_run(project, None)
             else:
@@ -4220,6 +4264,8 @@ class SageControlCenter:
                 return
             event = self._record_execution_issue(project, run, exc, pause=False)
             self._decide_at_stop(project, run, event)
+            if self._drive_replacement(project):
+                return
             if termination_record(run.root) is None:
                 return
             if project.tool == "nca":
@@ -4267,6 +4313,8 @@ class SageControlCenter:
         self.io.write(f"Run to preserve: {run.run_id}")
         self.io.write(f"Replacement scope: {run.scope}")
         self.io.write("Existing tasks and outputs will remain available under the abandoned Run.")
+        if project.tool in REUSE_WORKFLOWS:
+            self.io.write("Finished units whose input is unchanged are reused without a model call.")
         if not self.io.confirm("Restart this Run using the current configuration?", default=False):
             return None
         self.ensure_initialized(project)

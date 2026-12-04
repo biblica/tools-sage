@@ -1109,6 +1109,7 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/src/sage/tui.py`
 - `system/src/sage/ui_format.py`
 - `system/src/sage/ui_services.py`
+- `system/src/sage/unit_reuse.py`
 - `system/src/sage/usfm_stream.py`
 - `system/src/sage/usj.py`
 - `system/src/sage/validation.py`
@@ -1367,6 +1368,7 @@ This inventory is a release contract: package tests require it to match the clea
 - `system/tests/test_transactions_and_memory.py`
 - `system/tests/test_tui_services.py`
 - `system/tests/test_tui_textual.py`
+- `system/tests/test_unit_reuse.py`
 - `system/tests/test_usj_and_scripture.py`
 - `system/tests/test_verse_alignment.py`
 - `system/tests/test_versification_service.py`

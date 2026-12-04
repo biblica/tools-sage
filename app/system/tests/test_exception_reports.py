@@ -348,7 +348,7 @@ def test_runner_retries_then_reports_not_assessed_and_continues(make_workspace, 
 def test_runner_stops_without_sealing_on_an_integrity_code(make_workspace, monkeypatch) -> None:
     """An integrity guard stops at the first failure; kept open, nothing is retried or sealed."""
     center, job, run, manifest, attempts = _runner(
-        make_workspace, monkeypatch, code="NCA_REFERENCE_PACKAGE_STALE", disposition="STALE", answers=("2",)
+        make_workspace, monkeypatch, code="NCA_REFERENCE_PACKAGE_STALE", disposition="STALE", answers=("3",)
     )
     center._continue_saw_plan(job, run)
 
