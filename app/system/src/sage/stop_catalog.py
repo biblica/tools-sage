@@ -79,7 +79,7 @@ class StopEntry:
             return (
                 "Inputs changed after this work was prepared. Restore them and continue, or use "
                 "Recovery and diagnostics > Restart active Run to start again from the current inputs; "
-                "for RTC and STC, finished units whose input is unchanged are reused."
+                "for RTC, STC, BIC and NCA, finished work whose input is unchanged is reused."
             )
         return "Correct the cause named in the message, then continue the Run; finished work is kept."
 

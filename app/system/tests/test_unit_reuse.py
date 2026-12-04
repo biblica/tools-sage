@@ -12,10 +12,13 @@ from sage.jobs import JobStore
 from sage.llm_tasks import execute_task
 from sage.menu import MenuIO, SageControlCenter, ScriptedInput
 from sage.registry import load_ecosystem
-from sage.unit_reuse import model_input_fingerprint, readdress_response, reuse_source
+from sage.atomic import atomic_write_json
+from sage.hashing import sha256_file
+from sage.storage import storage_layout
+from sage.unit_reuse import model_input_fingerprint, readdress_response, reuse_source, write_reuse_source
 
 from tests.test_authority_boundaries import _initialize
-from tests.test_llm_harness import _fake_codex_status, _qualify_test_route
+from tests.test_llm_harness import _fake_codex_status, _qualify_test_route, _synthetic_task
 
 FOCUS = "Is the meaning clear?"
 CHECK = "MEANING_EQUIVALENCE"
@@ -111,21 +114,32 @@ def _new_run(store, job):
     return store.create_run(job, operation="focused", scope=SCOPE, focus=FOCUS, check_type=CHECK)
 
 
-def test_fingerprint_ignores_run_and_task_identity_only() -> None:
-    """Two Runs of the same input fingerprint equal; any other difference changes the fingerprint."""
+def test_fingerprint_ignores_run_identifiers_and_digests_only() -> None:
+    """Run and task ids and opaque digests are taken out; any other difference changes the fingerprint."""
     schema = {"type": "object"}
-    first = model_input_fingerprint("run R-1 task R-1-T7 text", schema, task_id="R-1-T7", run_id="R-1")
-    second = model_input_fingerprint("run R-2 task R-2-T9 text", schema, task_id="R-2-T9", run_id="R-2")
-    changed = model_input_fingerprint("run R-2 task R-2-T9 TEXT", schema, task_id="R-2-T9", run_id="R-2")
-    other_schema = model_input_fingerprint("run R-2 task R-2-T9 text", {"type": "array"}, task_id="R-2-T9", run_id="R-2")
+    first = model_input_fingerprint(
+        f"run R-1 task T7 prior P3 hash {'a' * 64} text", schema, identifiers=("R-1", "T7", "P3")
+    )
+    second = model_input_fingerprint(
+        f"run R-2 task T9 prior P8 hash {'b' * 64} text", schema, identifiers=("R-2", "T9", "P8")
+    )
+    changed = model_input_fingerprint(
+        f"run R-2 task T9 prior P8 hash {'b' * 64} TEXT", schema, identifiers=("R-2", "T9", "P8")
+    )
+    other_schema = model_input_fingerprint(
+        f"run R-2 task T9 prior P8 hash {'b' * 64} text", {"type": "array"}, identifiers=("R-2", "T9", "P8")
+    )
     assert first == second
     assert len({first, changed, other_schema}) == 3
 
 
 def test_readdress_response_names_the_replacement_task() -> None:
-    """Only the envelope task id changes; a fenced response is replayed as its JSON body."""
+    """Only the envelope task id changes; anything without a task id is replayed unchanged."""
     fenced = '```json\n{"task_id": "OLD", "files": {"a": 1}}\n```'
     assert json.loads(readdress_response(fenced, task_id="NEW")) == {"task_id": "NEW", "files": {"a": 1}}
+    micro = '{"challenge_id": "CH-1"}'
+    assert readdress_response(micro, task_id="NEW") == micro
+    assert readdress_response("not json", task_id="NEW") == "not json"
 
 
 def test_replacement_run_reuses_unchanged_unit_without_a_model_call(
@@ -149,13 +163,16 @@ def test_replacement_run_reuses_unchanged_unit_without_a_model_call(
 
     assert executor.calls == 1
     assert second["status"] == "EXECUTED"
-    assert second["phase_count"] == 0
+    assert second["phase_count"] == 1
+    assert second["reused_phases"] == 1
     assert second["provider_metadata"] == {"reused": True}
     assert second["model_input_sha256"] == first["model_input_sha256"]
     assert second["prompt_sha256"] != first["prompt_sha256"]
     assert second["reused_from"]["run_id"] == first_run.run_id
     assert second["reused_from"]["task_id"] == first["task_id"]
     assert second["reused_from"]["response_sha256"] == first["response_sha256"]
+    assert first["reused_phases"] == 0 and "reused_from" not in first
+    assert first["phase_model_input_sha256"] == [first["model_input_sha256"]]
     findings = json.loads((manifest.parent / "output" / "findings.json").read_text(encoding="utf-8"))
     earlier = json.loads((first_manifest.parent / "output" / "findings.json").read_text(encoding="utf-8"))
     # The outputs carry the replacement task's own identity, with the same findings.
@@ -243,3 +260,233 @@ def test_operator_proceed_on_changed_inputs_starts_a_reusing_replacement_run(mak
     rendered = " ".join(center.io.output.getvalue().replace("║", " ").split())
     assert 'Proceed with "ACT_INPUT_STALE": start a replacement RUN' in rendered
     assert f"Replacement Run {replacement.run_id}" in rendered
+
+
+# --- BIC: multi-phase replay (first pass + conditional OL micro-check) -------------------------------------
+
+
+def _bic_rewrite_payload(task_id: str) -> dict:
+    """Return a REWRITE first pass whose challenge triggers one conditional OL micro-check."""
+
+    def candidate(identifier: str, rendering: str) -> dict:
+        """Build one model-facing candidate."""
+        return {
+            "candidate_id": identifier, "form": rendering, "meaning_features": ["event"],
+            "tone_and_force": "neutral", "register": "plain", "main_risk": "sense drift",
+            "rejection_code": "", "rejection_reason": "",
+        }
+
+    challenges = {
+        "challenges": [{
+            "challenge_id": "CH-1",
+            "scripture_reference": "MAT 1:1",
+            "category": "VERB_CHOICE",
+            "summary": "Resolve the disputed verb",
+            "confidence": "MEDIUM",
+            "candidates": [candidate("C1", "phase1"), candidate("C2", "phase2")],
+            "recommended_candidate_id": "C1",
+            "risk": {"before_ol": 2, "material_triggers": ["COMPETING_NON_EQUIVALENT_SENSES"]},
+            "inherited_challenge_ids": [],
+            "recommended_action": "Review the verb.",
+        }],
+        "minor_summary": {"by_category": {"REGISTER": 2}, "notes": []},
+    }
+    grammar = {
+        "rules": [
+            {"rule_id": "R1", "status": "PASS", "evidence": ""},
+            {"rule_id": "R2", "status": "NOT_APPLICABLE", "evidence": ""},
+        ],
+        "unresolved": [],
+    }
+    return {
+        "schema_version": "1.0",
+        "task_id": task_id,
+        "files": {
+            "output/rewrite.usfm": "\\id MAT Fixture\n\\c 1\n\\v 1 phase1\n",
+            "output/grammar-assessment.json": grammar,
+            "output/translation-challenges.json": challenges,
+        },
+    }
+
+
+class _BicExecutor:
+    """Fake provider for the two REWRITE phases; counts calls per phase kind."""
+
+    def __init__(self) -> None:
+        """Start with no calls counted."""
+        self.first_pass = 0
+        self.micro = 0
+
+    def status(self, **_kwargs):
+        """Expose a deterministic live catalog for policy routing."""
+        return _fake_codex_status()
+
+    def execute(self, request):
+        """Answer the first pass with a risky challenge and the micro-check with candidate C2."""
+        if "SAGE BIC CONDITIONAL OL MICRO-ADJUDICATION" in request.prompt:
+            self.micro += 1
+            payload = {
+                "schema_version": "1.0", "challenge_id": "CH-1", "scripture_reference": "MAT 1:1",
+                "ol_evidence_summary": "The governed OL packet supports candidate C2.",
+                "recommended_candidate_id": "C2", "after_ol_risk": 1,
+                "replacement_usfm": "\\c 1\n\\v 1 phase2\n", "recommended_action": "Use candidate C2.",
+                "grammar_issues": [], "grammar_unresolved_additions": [],
+            }
+        else:
+            self.first_pass += 1
+            task_id = request.prompt.rsplit('"task_id": "', 1)[1].split('"', 1)[0]
+            payload = _bic_rewrite_payload(task_id)
+        return ProviderResponse("codex", request.model, json.dumps(payload), {"fake": True}, request.reasoning_effort)
+
+
+def _bic_unit(root: Path, base: Path, run_id: str, task_id: str, *, ol_text: str | None = None) -> Path:
+    """Place the synthetic REWRITE task in one Run layout; ``ol_text`` replaces its conditional OL evidence."""
+    manifest = json.loads(base.read_text(encoding="utf-8"))
+    manifest.update(task_id=task_id, run_id=run_id)
+    if ol_text is not None:
+        evidence = root / f"greek-{run_id}.txt"
+        evidence.write_text(ol_text, encoding="utf-8")
+        manifest["conditional_reads"] = [{**manifest["conditional_reads"][0], "path": evidence.name, "sha256": sha256_file(evidence)}]
+    task = storage_layout(root).system_root / "reuse-runs" / run_id / "tasks" / task_id
+    task.mkdir(parents=True)
+    (task / "ACT.md").write_text((base.parent / "ACT.md").read_text(encoding="utf-8"), encoding="utf-8")
+    path = task / "task-manifest.json"
+    atomic_write_json(path, manifest)
+    return path
+
+
+def _bic_pair(make_workspace, monkeypatch, *, ol_text: str | None = None):
+    """Execute the REWRITE in Run A (staged), then return Run B's unit, the executor and A's result."""
+    root = make_workspace(configured=True, qualification_status="VALIDATED")
+    base = _synthetic_task(root, conditional=True)
+    executor = _BicExecutor()
+    monkeypatch.setattr("sage.llm_tasks.make_executor", lambda provider, settings: executor)
+    config = load_ecosystem(root / "ecosystem.yml")
+    first_manifest = _bic_unit(root, base, "RUN-A", "bic-rewrite-mat-aaaaaaaaaaaa")
+    first = execute_task(config, task_manifest=first_manifest)
+    (first_manifest.parent / "validation" / "submission.json").write_text(
+        json.dumps({"status": "STAGED_VALIDATED"}) + "\n", encoding="utf-8"
+    )
+    second_manifest = _bic_unit(root, base, "RUN-B", "bic-rewrite-mat-bbbbbbbbbbbb", ol_text=ol_text)
+    write_reuse_source(second_manifest.parent.parent.parent, source_run_id="RUN-A", reason="REPLACES_RUN")
+    return config, executor, first, first_manifest, second_manifest
+
+
+def test_bic_rewrite_replays_both_phases_when_nothing_changed(make_workspace, monkeypatch) -> None:
+    """The first pass and the OL micro-check are both replayed; outputs match the earlier Run."""
+    config, executor, first, first_manifest, manifest = _bic_pair(make_workspace, monkeypatch)
+    assert (executor.first_pass, executor.micro) == (1, 1)
+
+    second = execute_task(config, task_manifest=manifest)
+
+    assert (executor.first_pass, executor.micro) == (1, 1)
+    assert second["phase_count"] == 2 and second["reused_phases"] == 2
+    assert second["conditional_evidence_used"] is True
+    assert second["phase_model_input_sha256"] == first["phase_model_input_sha256"]
+    assert second["reused_from"]["run_id"] == "RUN-A"
+    for name in ("rewrite.usfm", "translation-challenges.json"):
+        assert (manifest.parent / "output" / name).read_text(encoding="utf-8").count("phase2") == (
+            first_manifest.parent / "output" / name
+        ).read_text(encoding="utf-8").count("phase2")
+
+
+def test_bic_rewrite_goes_live_from_the_first_changed_phase(make_workspace, monkeypatch) -> None:
+    """Changed OL evidence leaves the first pass identical (replayed) but sends the micro-check to the model."""
+    config, executor, first, _first_manifest, manifest = _bic_pair(
+        make_workspace, monkeypatch, ol_text="different conditional OL evidence\n"
+    )
+
+    second = execute_task(config, task_manifest=manifest)
+
+    assert (executor.first_pass, executor.micro) == (1, 2)
+    assert second["reused_phases"] == 1
+    assert second["phase_model_input_sha256"][0] == first["phase_model_input_sha256"][0]
+    assert second["phase_model_input_sha256"][1] != first["phase_model_input_sha256"][1]
+
+
+# --- NCA: accepted batch checkpoints imported from the earlier Run's task ----------------------------------
+
+
+def _nca_session(package_root, tmp_path: Path, run_id: str, fingerprint: str, responses, *, reuse=(), contract=b"2.0"):
+    """Return (session, tasks, store) for one NCA task folder of one Run."""
+    from types import SimpleNamespace
+
+    from sage.numbers.hybrid import PhaseSession
+    from sage.numbers.replay import PhaseStore
+
+    from tests.numbers.test_model_tasks import RecordedExecutor, model_tasks
+
+    task_root = tmp_path / run_id / "tasks" / "nca-task"
+    task_root.mkdir(parents=True)
+    tasks = model_tasks(package_root, RecordedExecutor(list(responses)))
+    store = PhaseStore(task_root, task_fingerprint=fingerprint)
+    inputs = SimpleNamespace(
+        policy_bytes=b"sealed policy", contract_components={"contract": contract},
+        policy={"model_route": dict(tasks.route_snapshot)},
+    )
+    session = PhaseSession(inputs, tasks, store, tuple(reuse))
+    tasks.configure_phase_execution(session.execute)
+    return session, tasks, store
+
+
+def test_nca_imports_an_identical_accepted_batch_without_a_model_call(package_root, tmp_path) -> None:
+    """A replacement Run imports the earlier Run's accepted batch; its own store then replays it."""
+    from tests.numbers.test_batch_extraction import batch_fixture, batch_response
+
+    batch = batch_fixture()
+    _session_a, tasks_a, store_a = _nca_session(package_root, tmp_path, "RUN-A", "a" * 64, [batch_response(batch)])
+    accepted = tasks_a.extract_batch(batch, parsing_conventions={}).value.accepted
+    assert len(tasks_a.attempts) == 1
+
+    session_b, tasks_b, store_b = _nca_session(package_root, tmp_path, "RUN-B", "b" * 64, [], reuse=(store_a,))
+    result = tasks_b.extract_batch(batch, parsing_conventions={})
+
+    assert len(tasks_b.attempts) == 0
+    assert result.value.accepted == accepted
+    assert list(session_b.imported.values()) == ["RUN-A"]
+    assert len(session_b.checkpoints) == 1 and len(session_b.reused) == 1
+    # Imported evidence is now this Run's own accepted checkpoint.
+    session_c, tasks_c, _store = _nca_session(package_root, tmp_path, "RUN-C", "c" * 64, [], reuse=(store_b,))
+    tasks_c.extract_batch(batch, parsing_conventions={})
+    assert len(tasks_c.attempts) == 0 and list(session_c.imported.values()) == ["RUN-B"]
+
+
+def test_nca_changed_contract_calls_the_model(package_root, tmp_path) -> None:
+    """A batch under a different sealed contract never imports the earlier checkpoint."""
+    from tests.numbers.test_batch_extraction import batch_fixture, batch_response
+
+    batch = batch_fixture()
+    _session_a, tasks_a, store_a = _nca_session(package_root, tmp_path, "RUN-A", "a" * 64, [batch_response(batch)])
+    tasks_a.extract_batch(batch, parsing_conventions={})
+
+    session_b, tasks_b, _store = _nca_session(
+        package_root, tmp_path, "RUN-B", "b" * 64, [batch_response(batch)], reuse=(store_a,), contract=b"2.1"
+    )
+    tasks_b.extract_batch(batch, parsing_conventions={})
+
+    assert len(tasks_b.attempts) == 1
+    assert session_b.imported == {}
+
+
+def test_operator_proceed_on_a_stale_nca_snapshot_seals_a_reusing_replacement(make_workspace, monkeypatch) -> None:
+    """NCA's P1 Proceed goes through its own sealing restart and records the abandoned Run as reuse source."""
+    from tests.numbers.test_nca_tasks import _run
+
+    root, _config, job, run = _run(make_workspace, monkeypatch)
+    center = SageControlCenter(
+        sage_root=root,
+        settings_path=root / "ecosystem.yml",
+        io=MenuIO(input_func=ScriptedInput(["1", ""]), output=io.StringIO()),
+        skip_setup=True,
+        dry_run_provider=True,
+    )
+    event = {"reason_code": "NCA_WIP_SNAPSHOT_STALE", "message": "The WIP changed after the Run was sealed."}
+
+    _run_after, keep_going = center._decide_at_stop(job, run, event)
+
+    assert keep_going is False
+    replacement = center._replacement_run
+    assert replacement is not None and replacement.run_id != run.run_id
+    assert center.store.load_run(job, run.run_id).status == "ABANDONED"
+    assert (replacement.root / "snapshot").is_dir()
+    assert reuse_source(replacement.root)["source_run_id"] == run.run_id

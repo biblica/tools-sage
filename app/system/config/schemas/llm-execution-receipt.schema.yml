@@ -88,13 +88,14 @@ protected_contracts:
   receipt_record: [id, sha256, bytes]
   other_tasks: empty_list
 unit_reuse:
-  workflows: [rtc, stc]
-  model_input_sha256: prompt_and_output_schema_without_run_and_task_ids
+  workflows: [rtc, stc, bic]
+  model_input_sha256: first_phase_prompt_and_output_schema_with_run_and_task_ids_and_sha256_digests_masked
+  phase_model_input_sha256: same_fingerprint_for_every_provider_phase_in_order
   reuse_source: run_root/reuse-source.json
-  match: [model_input_sha256, route_id, source_unit_finalized]
-  replay: final_provider_response_through_normal_parse_language_check_and_materialization
-  receipt_record: reused_from
+  source_unit_states: [FINALIZED, COMMITTED, STAGED_VALIDATED, STAGED_VALIDATED_WITH_CHALLENGES]
+  match: [model_input_sha256, route_id]
+  replay: per_phase_while_every_request_so_far_matches_then_live_provider
+  reused_phases: count_of_phases_replayed
   reused_from: [run_id, task_id, receipt_sha256, response_sha256]
-  phase_count_when_reused: 0
   provider_metadata_when_reused: {reused: true}
-  conditional_reads: never_reused
+  nca: accepted_phase_checkpoint_imported_after_current_validator_accepts_same_payload_contract_and_route

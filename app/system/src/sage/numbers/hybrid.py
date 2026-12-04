@@ -1,8 +1,8 @@
 """Bind the existing phase builders and validators to task-local durable evidence."""
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import asdict
+from collections.abc import Callable, Mapping
+from dataclasses import asdict, replace
 import json
 
 from sage.errors import SageError, ValidationError
@@ -31,13 +31,21 @@ class PhaseSession:
     """One attempt's exact builders, validators, checkpoint IDs, and physical evidence."""
 
     # Durable requests remain distinct from accepted receipts and checkpoint reuse.
-    def __init__(self, inputs: object, tasks: object, store: PhaseStore) -> None:
-        """Bind sealed original policy/contracts once, with no resource qualification loop."""
+    def __init__(self, inputs: object, tasks: object, store: PhaseStore,
+                 reuse_stores: tuple[PhaseStore, ...] = ()) -> None:
+        """Bind sealed original policy/contracts once, with no resource qualification loop.
+
+        ``reuse_stores`` are the task stores of the Run this Run replaces or follows (Run stop policy P1):
+        an accepted checkpoint there whose phase payload, contracts and route equal this Run's is imported
+        instead of calling the model.
+        """
         self.inputs, self.tasks, self.store = inputs, tasks, store
+        self.reuse_stores = tuple(reuse_stores)
         self.checkpoints = {}
         self.validators = {}
         self.artifacts = {}
         self.reused = set()
+        self.imported = {}
 
     def validate_phase(self, key: PhaseKey, artifact: Mapping[str, object], *, allow_empty: bool = False) -> object:
         """Reapply the actual phase validator to its exact current protected input payload."""
@@ -81,6 +89,9 @@ class PhaseSession:
             self.checkpoints[checkpoint_id] = key
             self.reused.add(checkpoint_id)
             return result
+        imported = self._import_checkpoint(key, validate)
+        if imported is not None:
+            return imported
         if getattr(self.tasks, 'phase_resume_only', False):
             return self._replay_failure(key)
         try:
@@ -113,6 +124,40 @@ class PhaseSession:
             raise CheckpointFailure('NCA phase acceptance was not durably committed') from exc
         self.checkpoints[checkpoint_id] = key
         return result
+
+    def _import_checkpoint(self, key: PhaseKey, validate: Callable) -> object | None:
+        """Import an identical accepted phase from the earlier Run's task, or return None.
+
+        The earlier checkpoint is looked up under that task's own fingerprint and must pass this Run's own
+        validator (same phase payload, task version and route snapshot) before it is committed here. Any
+        unreadable or differing source simply means the phase calls the model.
+        """
+        for source in self.reuse_stores:
+            source_key = replace(key, task_fingerprint=source.task_fingerprint)
+            seen = []
+
+            def check(artifact, seen=seen):
+                """Validate the earlier artifact against this Run's exact phase input and keep it."""
+                result = self.validate_phase(key, artifact)
+                seen.append(artifact)
+                return result
+            try:
+                found = source.lookup_checkpoint(source_key, validate=check)
+            except (ValidationError, CheckpointFailure):
+                continue
+            if found is None or not seen:
+                continue
+            artifact = seen[-1]
+            try:
+                checkpoint_id = self.store.commit(key, artifact, validate=validate)
+            except (ValidationError, CheckpointFailure) as exc:
+                raise CheckpointFailure('NCA imported phase was not durably committed') from exc
+            result = self.validate_phase(key, artifact)
+            self.checkpoints[checkpoint_id] = key
+            self.reused.add(checkpoint_id)
+            self.imported[checkpoint_id] = source.task_root.parent.parent.name
+            return result
+        return None
 
     def _replay_failure(self, key: PhaseKey) -> object:
         """Revalidate the last durable failure solely while recovering an already staged publication."""
@@ -210,7 +255,7 @@ def evaluate(inputs: object, *, model_tasks: object, phase_store: PhaseStore, ru
     mode = inputs.policy['numeric_comparison_mode']
     inventory = build_inventory(inputs)
     streams, plan = plan_extraction(inputs, inventory)
-    session = PhaseSession(inputs, model_tasks, phase_store)
+    session = PhaseSession(inputs, model_tasks, phase_store, tuple(getattr(model_tasks, 'phase_reuse_stores', ())))
     model_tasks.configure_phase_execution(session.execute)
     model_tasks.phase_session = session
     accepted, blocked = {}, dict(plan.blocked)
@@ -246,7 +291,7 @@ def evaluate(inputs: object, *, model_tasks: object, phase_store: PhaseStore, ru
         for cid, key in session.checkpoints.items()]
     measurements = session.durable_calls()
     metrics = dict(summarize_calls(measurements), accepted_phase_receipts=len(phases), checkpoint_reuse=len(session.reused),
-        reused_checkpoint_ids=sorted(session.reused), batch_members=sum(len(x['accepted_input_ids']) for x in phases),
+        reused_checkpoint_ids=sorted(session.reused), imported_checkpoints=dict(sorted(session.imported.items())), batch_members=sum(len(x['accepted_input_ids']) for x in phases),
         calls=[asdict(x) for x in measurements], checkpoints=phases,
         planning={'planned_extraction_calls': len(plan.batches), 'input_ids': [x.input_id for x in streams], 'blocked': blocked,
                   'missing_owner_ids': [x.target.unit_id for x in inputs.projected_units if x.target.unit_id not in by_owner],

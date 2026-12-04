@@ -4007,7 +4007,17 @@ class SageControlCenter:
         )
         if choice == "REPLAN":
             # The old Run is kept as ABANDONED; continue_run drives the replacement once this step returns.
-            replacement = self.store.restart_run(project, run)
+            try:
+                replacement = self.store.restart_run(project, run)
+            except SageError as exc:
+                # The current inputs cannot seal a new Run yet: this Run stays open; the cause is recorded.
+                self._record_execution_issue(project, run, exc, pause=False)
+                self.io.write(
+                    f"A replacement Run could not be planned from the current inputs ({exc.code}). "
+                    f"Run {run.run_id} stays open: repair the cause, then Continue or Restart active Run."
+                )
+                self.io.pause()
+                return run, False
             self.store.record_cue(
                 "RUN_RESTARTED",
                 tool=project.tool,

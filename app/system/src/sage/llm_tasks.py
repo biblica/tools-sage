@@ -49,7 +49,13 @@ from .task_retry import (
     provider_output_contract,
     write_provider_responses,
 )
-from .unit_reuse import REUSE_WORKFLOWS, find_reusable_unit, model_input_fingerprint, readdress_response
+from .unit_reuse import (
+    PHASE_REPLAY_WORKFLOWS,
+    ReusingExecutor,
+    find_reusable_unit,
+    model_input_fingerprint,
+    volatile_identifiers,
+)
 from .vocabulary import CANONICAL_TARGET_TEXT_OPERATION
 from .vrs import VerseRef
 from .candidates import adjudication_schema
@@ -2123,115 +2129,18 @@ def _validate_provider_response_route(response: Any, route: Any) -> None:
         )
 
 
-def _reused_unit_result(
-    config: EcosystemConfig,
-    *,
-    manifest: dict[str, Any],
-    manifest_path: Path,
-    route: Any,
-    skill_id: str,
-    fingerprint: str,
-    prompt_sha: str,
-    protected_contract_receipt: list[dict[str, Any]],
-    has_conditional_reads: bool,
+def _reuse_candidate(
+    manifest: Mapping[str, Any], manifest_path: Path, *, fingerprint: str, route_id: str
 ) -> dict[str, Any] | None:
-    """Adopt a finished unit of the earlier Run when this unit's sealed model input is unchanged.
-
-    The earlier unit's final provider response is replayed through the same parser, language check and
-    materialization as a fresh response, so the outputs carry this unit's own identity. Any mismatch or
-    failure returns None and the unit calls the model as usual; reuse never changes what is accepted.
-    """
+    """Return the finished unit of this Run's reuse source with the same first request and route, or None."""
     workflow = str(manifest.get("workflow") or "").strip().lower()
-    operation = str(manifest.get("operation") or "").strip().lower()
-    if workflow not in REUSE_WORKFLOWS and operation not in REUSE_WORKFLOWS:
-        return None
-    if has_conditional_reads:
+    if workflow not in PHASE_REPLAY_WORKFLOWS:
         return None
     task_root = manifest_path.parent.resolve()
     run_root = task_root.parent.parent
-    if run_root.name != str(manifest.get("run_id") or "") or task_root.parent.name != "tasks":
+    if task_root.parent.name != "tasks" or run_root.name != str(manifest.get("run_id") or ""):
         return None
-    route_identity = route.identity
-    candidate = find_reusable_unit(run_root, fingerprint=fingerprint, route_id=route_identity.route_id)
-    if candidate is None:
-        return None
-    try:
-        content = readdress_response(candidate["response"], task_id=str(manifest.get("task_id") or ""))
-        parsed_files = _parse_response(content, manifest)
-        _validate_provider_narrative_language(manifest, parsed_files)
-        final_files = bic_output_contract.materialize_files(
-            config, manifest, _materialize_provider_files(manifest, parsed_files)
-        )
-    except (SageError, ValueError):
-        return None
-    output_hashes: dict[str, str] = {}
-    for relative, text in final_files.items():
-        path = _safe_output_path(task_root, relative)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(path, text)
-        output_hashes[relative] = sha256_file(path)
-    source = dict(candidate["receipt"])
-    now = _utc_now()
-    receipt = {
-        "schema_version": "2.0",
-        "task_id": manifest.get("task_id"),
-        "skill_id": skill_id,
-        "execution_mode": EXECUTION_MODE,
-        "route_id": route_identity.route_id,
-        "routing_mode": route.routing_mode,
-        "qualification_status": route.qualification,
-        "qualification_evidence_sha256": route.evidence_sha256,
-        "routing_basis_sha256": route.routing_basis_sha256,
-        "routing_policy_version": route_identity.policy_version,
-        "provider_runtime_version": route.provider_runtime_version,
-        "model_identity_strength": route.model_identity_strength,
-        "capability_fingerprint": route_identity.capability_fingerprint,
-        "provider": route_identity.provider,
-        "model": route_identity.model_id,
-        "reasoning_effort": route_identity.reasoning_id,
-        "selection_mode": route.selection_mode,
-        "operator_policy_override": route.routing_mode == "GLOBAL_OVERRIDE",
-        "model_policy": route.to_dict(),
-        "started_utc": now,
-        "completed_utc": now,
-        # No model call was made for this unit: the earlier Run's accepted response was replayed.
-        "phase_count": 0,
-        "phase_reasoning_efforts": list(source.get("phase_reasoning_efforts") or []),
-        "conditional_evidence_used": False,
-        "conditional_ol_micro_scopes": [],
-        "conditional_ol_micro_failures": [],
-        "report_language": _narrative_language_tag(manifest),
-        "language_retry_count": 0,
-        "language_retry_reason": None,
-        "prompt_sha256": prompt_sha,
-        "model_input_sha256": fingerprint,
-        "final_prompt_sha256": prompt_sha,
-        "protected_contracts": protected_contract_receipt,
-        "handoff_measurements": [],
-        "response_sha256": candidate["source_response_sha256"],
-        "provider_response_sha256": [candidate["source_response_sha256"]],
-        "output_sha256": output_hashes,
-        "provider_responses": [
-            {**row, "path": f"validation/{PROVIDER_RESPONSES_DIRECTORY}/{row['path']}"}
-            for row in write_provider_responses(
-                task_root / "validation" / PROVIDER_RESPONSES_DIRECTORY, [candidate["response"]]
-            )
-        ],
-        "provider_metadata": {"reused": True},
-        "reused_from": {
-            "run_id": candidate["source_run_id"],
-            "task_id": candidate["source_task_id"],
-            "receipt_sha256": candidate["source_receipt_sha256"],
-            "response_sha256": candidate["source_response_sha256"],
-        },
-        "sizing": source.get("sizing") or {},
-        "policy": receipt_transport_policy(route_identity.provider),
-    }
-    validation_root = task_root / "validation"
-    validation_root.mkdir(parents=True, exist_ok=True)
-    receipt_path = validation_root / "llm-execution-receipt.json"
-    atomic_write_json(receipt_path, receipt)
-    return {**receipt, "status": "EXECUTED", "receipt_path": str(receipt_path)}
+    return find_reusable_unit(run_root, fingerprint=fingerprint, route_id=route_id)
 
 
 def execute_task(
@@ -2308,12 +2217,8 @@ def execute_task(
     )
     prompt_sha = sha256_bytes(prompt.encode("utf-8"))
     # Run- and task-neutral identity of the model input: a replacement Run reuses a unit only on an exact match.
-    input_fingerprint = model_input_fingerprint(
-        prompt,
-        schema,
-        task_id=str(manifest.get("task_id") or ""),
-        run_id=str(manifest.get("run_id") or ""),
-    )
+    reuse_identifiers = volatile_identifiers(manifest_path, manifest)
+    input_fingerprint = model_input_fingerprint(prompt, schema, identifiers=reuse_identifiers)
     first_handoff = _enforce_routed_sfm_budget(config, manifest, _route_measurement(prompt, schema, normal_reads))
 
     if dry_run:
@@ -2351,19 +2256,15 @@ def execute_task(
             "Task output directory is not empty; discard/recreate the task or submit existing outputs",
             code="LLM_TASK_OUTPUT_NOT_EMPTY",
         )
-    reused = _reused_unit_result(
-        config,
-        manifest=manifest,
-        manifest_path=manifest_path,
-        route=route,
-        skill_id=skill_id,
-        fingerprint=input_fingerprint,
-        prompt_sha=prompt_sha,
-        protected_contract_receipt=protected_contract_receipt,
-        has_conditional_reads=bool(conditional_reads),
+    # Every provider phase is fingerprinted; a replacement Run replays the phases of an earlier finished unit
+    # while its requests stay identical (Run stop policy P1) and calls the provider from the first difference.
+    executor = ReusingExecutor(
+        executor,
+        provider=route_identity.provider,
+        task_id=str(manifest.get("task_id") or ""),
+        identifiers=reuse_identifiers,
+        source=_reuse_candidate(manifest, manifest_path, fingerprint=input_fingerprint, route_id=route_identity.route_id),
     )
-    if reused is not None:
-        return reused
 
     resolved_model = route_identity.model_id
     resolved_reasoning = route_identity.reasoning_id
@@ -2606,6 +2507,7 @@ def execute_task(
             )
         ],
         "provider_metadata": final.metadata,
+        **executor.receipt_fields(),
         # The work-unit size and token table the Run was planned with; qualification evidence says
         # nothing yet about sizes other than the one a Skill was evaluated at.
         "sizing": {

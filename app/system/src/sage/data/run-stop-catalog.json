@@ -10,7 +10,7 @@
  "families": {
   "P1": {
    "label": "Re-seal",
-   "operator_text": "Inputs changed after this work was prepared. Proceed keeps this Run as ABANDONED and starts a replacement Run planned from the current inputs; every finished unit whose model input is unchanged is reused without a model call, and changed or unfinished units run. RTC and STC only for now; elsewhere Terminate Run or repair and Continue."
+   "operator_text": "Inputs changed after this work was prepared. Proceed keeps this Run as ABANDONED and starts a replacement Run planned from the current inputs; every finished unit whose model input is unchanged is reused without a model call, and changed or unfinished units run. RTC, STC, BIC and NCA; elsewhere Terminate Run or repair and Continue."
   },
   "P2": {
    "label": "Skip unit",

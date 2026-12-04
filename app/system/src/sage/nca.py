@@ -222,6 +222,7 @@ def restart_nca_run(config: EcosystemConfig, *, job: Job, run: Run) -> Run:
             scope=run.scope,
             initialize_run=initialize,
             replace_active_run_id=run.run_id,
+            reuse_from_run_id=run.run_id,
         )
         store.update_run(run, status="ABANDONED", current_stage="ABANDONED")
         store.set_active_run(job, replacement.run_id)
@@ -1024,6 +1025,7 @@ def _execute_optimized_task(path: Path, manifest: Mapping[str, object], config: 
     from .numbers.engine import evaluate_optimized_run
     from .numbers.model_tasks import NcaModelTasks, ReplayOnlyModelTasks
     from .numbers.replay import PhaseStore
+    from .unit_reuse import phase_reuse_stores
     from .numbers.results import numbers_result_document, validate_numbers_result
     from .numbers.policy import _plain
     store = PhaseStore(path.parent, task_fingerprint=str(manifest['task_fingerprint']))
@@ -1052,6 +1054,10 @@ def _execute_optimized_task(path: Path, manifest: Mapping[str, object], config: 
         atomic_write_json(identity_path, dict(tasks.route_identity))
     recording = _RecordingModelTasks(tasks)
     recording.phase_resume_only = publication.exists()
+    # A replacement Run (Run stop policy P1) imports identical accepted batches of the Run it replaces.
+    recording.phase_reuse_stores = phase_reuse_stores(
+        run.root, lambda task_root, fingerprint: PhaseStore(task_root, task_fingerprint=fingerprint)
+    )
     started = _utc_now()
     result = evaluate_optimized_run(inputs, model_tasks=recording, phase_store=store, run_id=run.run_id)
     session = recording.phase_session
